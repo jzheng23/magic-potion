@@ -105,6 +105,24 @@ test('the single bundled pour clip is present and compact', async () => {
   assert.ok(clip.size < 40_000, 'pour clip should stay small');
 });
 
+test('developer credits and version stay in sync across the app and README', async () => {
+  const html = await readFile(join(ROOT, 'index.html'), 'utf8');
+  const readme = await readFile(join(ROOT, 'README.md'), 'utf8');
+  const packageJson = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
+
+  assert.equal(packageJson.author, 'Jian Zheng');
+  assert.equal(packageJson.version, '0.3.0');
+  assert.equal(packageJson.homepage, 'https://jzheng23.github.io/magic-potion/');
+  assert.match(html, /<meta name="author" content="Jian Zheng">/);
+  assert.match(html, /By Jian Zheng/);
+  assert.ok(html.includes(`v${packageJson.version}`));
+  assert.match(html, /Made with DeepSeek/);
+  assert.match(readme, /by Jian Zheng/);
+  assert.match(readme, /Made with \*\*DeepSeek\*\*/);
+  assert.ok(readme.includes(`Version **${packageJson.version}**`));
+  assert.ok(readme.includes('https://jzheng23.github.io/magic-potion/'));
+});
+
 test('runtime files make no external requests and use no third-party runtime', async () => {
   const html = await readFile(join(ROOT, 'index.html'), 'utf8');
   const css = await readFile(join(ROOT, 'styles.css'), 'utf8');

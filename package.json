@@ -3,7 +3,13 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Magic Potion — a quiet twenty-blend pouring puzzle with local-only saves.",
+  "description": "Magic Potion — a quiet twenty-blend pouring puzzle by Jian Zheng, made with DeepSeek.",
+  "author": "Jian Zheng",
+  "homepage": "https://jzheng23.github.io/magic-potion/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jzheng23/magic-potion.git"
+  },
   "scripts": {
     "start": "node scripts/serve.mjs",
     "serve": "node scripts/serve.mjs",
