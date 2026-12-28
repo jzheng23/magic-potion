@@ -24,7 +24,7 @@ Or pass a port: `node scripts/serve.mjs 4310`. Any static file server works; ES 
 - Each of the five bottles holds four drops. First Bloom has a shortest solution of **seven pours**.
 - **Undo** steps back one pour; **Restart** returns the shelf to the beginning.
 - When every non-empty bottle holds one full virtue, a gentle result appears with options to blend again or admire the shelf. A full dead end is handled the same way, with undo or restart.
-- Every virtue has a fixed muted color **and** motif: Love (dusty rose, petals), Courage (soft ochre, sunburst), Kindness (sage, leaf), Power (terracotta, diamond), Politeness (dusty lavender, rings), Wisdom (river slate, star), Patience (straw, waves), Hope (sea glass, sprout).
+- Every virtue has a fixed muted color **and** motif: Love (dusty rose, petals), Courage (soft ochre, sunburst), Kindness (sage, leaf), Power (terracotta, diamond), Politeness (dusty lavender, rings), Wisdom (river slate, star), Patience (straw, waves), Hope (sea glass, sprout). Motifs live in the legend and result artwork; the liquid inside each bottle is clean, unpatterned color.
 
 ![Phone layout](screenshots/phone-start.png)
 
@@ -43,7 +43,7 @@ The browser check launches local Chrome or Edge headlessly, drives real mouse, t
 - [`src/engine.js`](src/engine.js) — pure pour rules, undo, win/stuck detection
 - [`src/solver.js`](src/solver.js) — shortest-path checker for handcrafted levels
 - [`src/levels.js`](src/levels.js), [`src/virtues.js`](src/virtues.js) — First Bloom and the eight-virtue palette
-- [`src/art.js`](src/art.js) — original inline SVG bottles, motifs and result art
+- [`src/art.js`](src/art.js) — original inline SVG bottles, legend motifs and result art
 - [`src/main.js`](src/main.js) — shelf rendering, interaction and pour motion
 - [`scripts/`](scripts/) — zero-dependency local static server
 - [`tests/`](tests/) — unit and real-browser checks

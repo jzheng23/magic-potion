@@ -367,7 +367,7 @@ button {
 /* ---------- The bottle shelf ---------- */
 
 .shelf {
-  --bottle-w: clamp(52px, 15.5vw, 108px);
+  --bottle-w: clamp(50px, 14.5vw, 88px);
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -443,7 +443,6 @@ button {
   height: auto;
   overflow: visible;
   filter: drop-shadow(0 8px 8px rgba(72, 57, 40, 0.1));
-  transition: filter 0.24s ease;
   pointer-events: none;
 }
 
@@ -452,16 +451,7 @@ button {
   outline-offset: 2px;
 }
 
-.bottle-btn:not(:disabled):hover {
-  transform: translateY(-3px);
-}
-
-.bottle-btn:not(:disabled):hover .bottle-art {
-  filter: drop-shadow(0 12px 11px rgba(72, 57, 40, 0.14));
-}
-
-.bottle-btn.is-selected,
-.bottle-btn.is-selected:hover {
+.bottle-btn.is-selected {
   background: radial-gradient(ellipse at 50% 64%, rgba(129, 158, 135, 0.26), transparent 72%);
   box-shadow:
     inset 0 0 0 2px rgba(79, 106, 88, 0.6),
@@ -521,7 +511,6 @@ button {
   line-height: 1;
   white-space: nowrap;
   transition:
-    transform 0.2s ease,
     background 0.2s ease,
     border-color 0.2s ease,
     box-shadow 0.2s ease,
@@ -540,11 +529,6 @@ button {
   border-color: rgba(62, 78, 67, 0.36);
   background: #fffdf8;
   box-shadow: 0 7px 14px -10px rgba(62, 78, 67, 0.35);
-  transform: translateY(-1px);
-}
-
-.btn:not(:disabled):active {
-  transform: translateY(0);
 }
 
 .btn:focus-visible {

@@ -223,6 +223,15 @@ class Page {
     await delay(80);
   }
 
+  async mouseMove(x, y) {
+    await this.client.send(
+      'Input.dispatchMouseEvent',
+      { type: 'mouseMoved', x, y },
+      this.sessionId,
+    );
+    await delay(40);
+  }
+
   async touchTap(x, y) {
     await this.client.send(
       'Input.dispatchTouchEvent',
@@ -533,6 +542,45 @@ try {
   assert.equal(await desktop.text('#move-count'), '0');
   assert.equal(await desktop.evaluate('document.querySelector("#undo-btn").disabled'), true);
   assert.equal(await desktop.overflowsHorizontally(), false, 'desktop has no horizontal overflow');
+
+  // Bottles are slim, the liquid is unpatterned, and the legend keeps its marks.
+  const bottleShape = await desktop.evaluate(`(() => {
+    const art = document.querySelector('.bottle-art').getBoundingClientRect();
+    const layers = [...document.querySelectorAll('.bottle-art .liquid-layer')];
+    return {
+      aspect: art.width / art.height,
+      layers: layers.length,
+      patternedLayers: layers.filter((layer) => (layer.getAttribute('fill') ?? '').startsWith('url(')).length,
+      bottlePatterns: document.querySelectorAll('.bottle-art pattern').length,
+      legendMarks: document.querySelectorAll('#virtue-legend .motif').length,
+    };
+  })()`);
+  assert.ok(bottleShape.aspect < 0.5, `bottle should be slim (ratio ${bottleShape.aspect.toFixed(3)})`);
+  assert.equal(bottleShape.layers, 12);
+  assert.equal(bottleShape.patternedLayers, 0, 'bottle liquid should not carry patterns');
+  assert.equal(bottleShape.bottlePatterns, 0);
+  assert.equal(bottleShape.legendMarks, 3, 'the legend should keep a mark per virtue');
+
+  // Hovering a bottle must not lift it; only selecting it should.
+  const firstBottle = await desktop.rect('button[data-bottle="0"]');
+  const beforeHover = await desktop.evaluate(`(() => {
+    const bottle = document.querySelector('button[data-bottle="0"]');
+    const rect = bottle.getBoundingClientRect();
+    return { top: rect.top, transform: getComputedStyle(bottle).transform };
+  })()`);
+  await desktop.mouseMove(
+    firstBottle.x + firstBottle.width / 2,
+    firstBottle.y + firstBottle.height / 2,
+  );
+  await delay(320);
+  const afterHover = await desktop.evaluate(`(() => {
+    const bottle = document.querySelector('button[data-bottle="0"]');
+    const rect = bottle.getBoundingClientRect();
+    return { top: rect.top, transform: getComputedStyle(bottle).transform };
+  })()`);
+  assert.equal(afterHover.transform, beforeHover.transform, 'hover should not transform a bottle');
+  assert.ok(Math.abs(afterHover.top - beforeHover.top) < 0.05, 'hover should not lift a bottle');
+
   console.log(
     `  desktop layout: ${await desktop.evaluate('window.innerWidth')}×${await desktop.evaluate('window.innerHeight')}, page height ${await desktop.evaluate('document.documentElement.scrollHeight')}px`,
   );

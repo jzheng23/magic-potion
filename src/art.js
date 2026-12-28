@@ -52,51 +52,41 @@ export function motifSvg(motif) {
 }
 
 const BOTTLE_OUTLINE =
-  'M45 12 H71 V43 C71 50 76 53 84 57 C101 65 105 81 105 98 V170 C105 186 94 196 78 196 H38 C22 196 11 186 11 170 V98 C11 81 15 65 32 57 C40 53 45 50 45 43 Z';
+  'M40 12 H56 V43 C56 50 60 54 67 58 C76 62 81 75 81 94 V170 C81 186 74 196 62 196 H34 C22 196 15 186 15 170 V94 C15 75 20 62 29 58 C36 54 40 50 40 43 Z';
 
 /**
- * One hand-built glass bottle with layered, patterned potion.
- * `uid` keeps gradient, clip and pattern ids unique on the page.
+ * One hand-built, slim glass bottle with clean, unpatterned layers of potion.
+ * `uid` keeps the gradient and clip ids unique on the page. Virtue motifs live
+ * in the legend and result art, not in the liquid itself.
  */
 export function bottleSvg({ layers, capacity = 4, uid = 'bottle-0' }) {
-  const usedVirtues = [...new Set(layers)];
   const layerHeight = 108 / capacity;
   const bottom = 191;
-
-  const patterns = usedVirtues
-    .map((virtueId) => {
-      const virtue = getVirtue(virtueId);
-      return `<pattern id="motif-${uid}-${virtueId}" width="18" height="18" patternUnits="userSpaceOnUse"><g opacity=".34">${shapesFor(virtue?.motif)}</g></pattern>`;
-    })
-    .join('');
 
   const liquid = layers
     .map((virtueId, index) => {
       const virtue = getVirtue(virtueId);
       const y = bottom - (index + 1) * layerHeight;
-      return `<g class="liquid-layer">
-        <rect x="7" y="${y.toFixed(2)}" width="102" height="${(layerHeight + 2).toFixed(2)}" fill="${virtue?.color ?? '#9a9a8f'}"/>
-        <rect x="7" y="${y.toFixed(2)}" width="102" height="${(layerHeight + 2).toFixed(2)}" fill="url(#motif-${uid}-${virtueId})"/>
-      </g>`;
+      return `<rect class="liquid-layer" x="4" y="${y.toFixed(2)}" width="88" height="${(layerHeight + 2).toFixed(2)}" fill="${virtue?.color ?? '#9a9a8f'}"/>`;
     })
     .join('');
 
   const topY = bottom - layers.length * layerHeight;
   const topShine = layers.length
-    ? `<path d="M10 ${(topY + 1.4).toFixed(2)} C26 ${(topY - 1.8).toFixed(2)} 42 ${(topY + 2.4).toFixed(2)} 58 ${(topY + 1.2).toFixed(2)} S88 ${(topY - 0.2).toFixed(2)} 106 ${(topY + 1.4).toFixed(2)}" fill="none" stroke="#fff" stroke-opacity=".32" stroke-width="2" stroke-linecap="round"/>`
+    ? `<path d="M8 ${(topY + 1.4).toFixed(2)} C22 ${(topY - 1.8).toFixed(2)} 35 ${(topY + 2.4).toFixed(2)} 48 ${(topY + 1.2).toFixed(2)} S74 ${(topY - 0.2).toFixed(2)} 88 ${(topY + 1.4).toFixed(2)}" fill="none" stroke="#fff" stroke-opacity=".32" stroke-width="2" stroke-linecap="round"/>`
     : '';
 
   const bubbles = layers
     .map((_, index) => {
       const y = bottom - (index + 1) * layerHeight;
-      const cx = 34 + ((index * 29) % 42);
+      const cx = 36 + ((index * 17) % 24);
       const cy = y + layerHeight * 0.62;
       const radius = 2.6 - (index % 3) * 0.5;
       return `<circle cx="${cx}" cy="${cy.toFixed(2)}" r="${radius.toFixed(2)}" fill="#fff" fill-opacity=".14"/>`;
     })
     .join('');
 
-  return `<svg class="bottle-art" viewBox="0 0 116 204" aria-hidden="true" focusable="false">
+  return `<svg class="bottle-art" viewBox="0 0 96 204" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id="glass-${uid}" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stop-color="#fff" stop-opacity=".64"/>
@@ -109,29 +99,28 @@ export function bottleSvg({ layers, capacity = 4, uid = 'bottle-0' }) {
         <stop offset="1" stop-color="#394037" stop-opacity=".15"/>
       </linearGradient>
       <clipPath id="clip-${uid}"><path d="${BOTTLE_OUTLINE}"/></clipPath>
-      ${patterns}
     </defs>
 
-    <ellipse cx="58" cy="198.4" rx="37" ry="4.4" fill="#574a37" opacity=".12"/>
+    <ellipse cx="48" cy="198.4" rx="29" ry="4.4" fill="#574a37" opacity=".12"/>
     <path d="${BOTTLE_OUTLINE}" fill="url(#glass-${uid})"/>
 
     <g clip-path="url(#clip-${uid})">
-      <g transform="translate(58 127)" fill="none" stroke="#557062" stroke-width="1.8" stroke-linecap="round" opacity=".3">
+      <g transform="translate(48 128) scale(.9)" fill="none" stroke="#557062" stroke-width="1.8" stroke-linecap="round" opacity=".3">
         <path d="M1 24C-2 11 2 0 11-10"/>
         <path d="M4 7C-5 6-11 1-13-7-5-6 2-1 4 7Z" fill="#557062" fill-opacity=".2" stroke="none"/>
         <path d="M5 0C11-4 14-10 14-16 8-13 4-8 5 0Z" fill="#557062" fill-opacity=".2" stroke="none"/>
       </g>
       ${liquid}
       ${topShine}
-      <rect x="8" y="80" width="100" height="116" fill="url(#liquid-shade-${uid})"/>
+      <rect x="4" y="80" width="88" height="116" fill="url(#liquid-shade-${uid})"/>
       ${bubbles}
-      <path d="M24 94C21 112 21 144 26 168" fill="none" stroke="#fff" stroke-opacity=".48" stroke-width="3" stroke-linecap="round"/>
-      <path d="M92 103C95 117 95 135 93 148" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2" stroke-linecap="round"/>
+      <path d="M25 97C22 112 22 142 26 166" fill="none" stroke="#fff" stroke-opacity=".48" stroke-width="3" stroke-linecap="round"/>
+      <path d="M76 103C79 117 79 134 77 147" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2" stroke-linecap="round"/>
     </g>
 
-    <path d="${BOTTLE_OUTLINE}" fill="none" stroke="#587064" stroke-width="2.2" stroke-linejoin="round"/>
-    <rect x="41" y="7.5" width="34" height="9" rx="4.5" fill="#E9EEE7" fill-opacity=".92" stroke="#587064" stroke-width="2.2"/>
-    <path d="M47 12H69" fill="none" stroke="#fff" stroke-opacity=".52" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="${BOTTLE_OUTLINE}" fill="none" stroke="#587064" stroke-width="2.1" stroke-linejoin="round"/>
+    <rect x="35" y="7.5" width="26" height="9" rx="4.5" fill="#E9EEE7" fill-opacity=".92" stroke="#587064" stroke-width="2.1"/>
+    <path d="M40 12H56" fill="none" stroke="#fff" stroke-opacity=".52" stroke-width="1.4" stroke-linecap="round"/>
   </svg>`;
 }
 
