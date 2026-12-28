@@ -197,7 +197,13 @@ class Page {
     );
   }
 
-  async navigate(url) {
+  async navigate(
+    url,
+    {
+      ready = 'document.querySelectorAll("button[data-bottle]").length === 5',
+      readyLabel = 'five bottles to render',
+    } = {},
+  ) {
     const response = await this.client.send(
       'Page.navigate',
       { url },
@@ -207,10 +213,7 @@ class Page {
     await this.waitFor('document.readyState === "complete"', {
       label: 'page load',
     });
-    await this.waitFor(
-      'document.querySelectorAll("button[data-bottle]").length === 5',
-      { label: 'five bottles to render' },
-    );
+    await this.waitFor(ready, { label: readyLabel });
     await delay(250);
   }
 
@@ -789,6 +792,117 @@ try {
   });
   assert.match(await desktop.text('#shelf-message'), /Every virtue is settled/);
   await desktop.screenshot('desktop-solved.png');
+
+  // Render the pour sound by itself through the real SoundKit so its level can
+  // be measured and a listenable sample can be saved.
+  const audioRender = await desktop.evaluate(`(async () => {
+    const audioModule = await import('/src/audio.js');
+    const OriginalAudioContext = window.AudioContext;
+    const sampleRate = 44100;
+    const seconds = 1;
+    let offline;
+    window.AudioContext = function OfflineShim() {
+      offline = new OfflineAudioContext(2, Math.ceil(sampleRate * seconds), sampleRate);
+      return offline;
+    };
+    try {
+      let seed = 0x9e3779b9;
+      const deterministicRandom = () => {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let value = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+      };
+      const kit = new audioModule.SoundKit(deterministicRandom);
+      kit.playPour(2, 0);
+      const rendered = await offline.startRendering();
+      const channels = [];
+      let peak = 0;
+      let sumSquares = 0;
+      let sampleCount = 0;
+      let nonZeroSamples = 0;
+      for (let channel = 0; channel < rendered.numberOfChannels; channel += 1) {
+        const data = rendered.getChannelData(channel);
+        channels.push(data);
+        for (const value of data) {
+          const magnitude = Math.abs(value);
+          if (magnitude > peak) peak = magnitude;
+          sumSquares += value * value;
+          sampleCount += 1;
+          if (magnitude > 0.0001) nonZeroSamples += 1;
+        }
+      }
+      const rms = Math.sqrt(sumSquares / sampleCount);
+      const channelCount = rendered.numberOfChannels;
+      const frameCount = rendered.length;
+      const dataSize = frameCount * channelCount * 2;
+      const wav = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(wav);
+      const writeText = (offset, text) => {
+        for (let index = 0; index < text.length; index += 1) {
+          view.setUint8(offset + index, text.charCodeAt(index));
+        }
+      };
+      writeText(0, 'RIFF');
+      view.setUint32(4, 36 + dataSize, true);
+      writeText(8, 'WAVE');
+      writeText(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, channelCount, true);
+      view.setUint32(24, rendered.sampleRate, true);
+      view.setUint32(28, rendered.sampleRate * channelCount * 2, true);
+      view.setUint16(32, channelCount * 2, true);
+      view.setUint16(34, 16, true);
+      writeText(36, 'data');
+      view.setUint32(40, dataSize, true);
+      let offset = 44;
+      for (let frame = 0; frame < frameCount; frame += 1) {
+        for (let channel = 0; channel < channelCount; channel += 1) {
+          const sample = Math.max(-1, Math.min(1, channels[channel][frame]));
+          view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+          offset += 2;
+        }
+      }
+      const bytes = new Uint8Array(wav);
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let index = 0; index < bytes.length; index += chunkSize) {
+        binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
+      }
+      window.AudioContext = OriginalAudioContext;
+      return {
+        peak,
+        rms,
+        nonZeroSamples,
+        sampleCount,
+        sampleRate: rendered.sampleRate,
+        channelCount,
+        durationSeconds: rendered.duration,
+        wavBase64: btoa(binary),
+      };
+    } catch (error) {
+      window.AudioContext = OriginalAudioContext;
+      throw error;
+    }
+  })()`);
+  const fixtureDir = join(ROOT, 'tests', 'fixtures');
+  await mkdir(fixtureDir, { recursive: true });
+  await writeFile(
+    join(fixtureDir, 'pour-sound.wav'),
+    Buffer.from(audioRender.wavBase64, 'base64'),
+  );
+  assert.ok(audioRender.peak > 0.01, 'rendered pour sound should not be silent');
+  assert.ok(audioRender.peak < 0.99, 'rendered pour sound should not clip');
+  assert.ok(audioRender.rms > 0.001, 'rendered pour sound should have audible energy');
+  assert.ok(
+    audioRender.nonZeroSamples > audioRender.sampleRate * 0.15,
+    'rendered pour sound should last for a moment',
+  );
+  console.log(
+    `  ✓ pour sound rendered offline — peak ${(20 * Math.log10(audioRender.peak)).toFixed(1)} dBFS, RMS ${(20 * Math.log10(audioRender.rms)).toFixed(1)} dBFS, ${audioRender.durationSeconds.toFixed(1)}s at ${audioRender.sampleRate} Hz; saved tests/fixtures/pour-sound.wav`,
+  );
+
   assertLocalRequests(desktop, staticServer.url, 'desktop page');
   assert.deepEqual(desktop.pageErrors, [], 'desktop page has no console errors');
   await desktop.close();
@@ -873,6 +987,47 @@ try {
   assert.deepEqual(narrow.pageErrors, [], '320px page has no console errors');
   await narrow.close();
   console.log('  ✓ phone 320×640 — narrow layout, touch solve, fitted result');
+
+  // ---------- Standalone sound test page ----------
+  const soundTest = await openPage(client, {
+    width: 520,
+    height: 700,
+    initScript: AUDIO_PROBE_SCRIPT,
+  });
+  await soundTest.navigate(`${staticServer.url}/tests/manual/sound-test.html`, {
+    ready: 'document.querySelectorAll("button[data-drops]").length === 3',
+    readyLabel: 'sound-test buttons to render',
+  });
+  await soundTest.clickSelector('button[data-drops="2"]');
+  await soundTest.waitFor(
+    'document.querySelector("#status").textContent === "Played the 2-drop pour sound."',
+    { label: 'sound-test status message' },
+  );
+  const soundPage = await soundTest.evaluate(`(() => {
+    const audio = document.querySelector('audio');
+    return {
+      probe: window.__audioProbe,
+      status: document.querySelector('#status').textContent,
+      audioSrc: audio.currentSrc,
+      readyState: audio.readyState,
+      duration: audio.duration,
+    };
+  })()`);
+  assert.equal(soundPage.status, 'Played the 2-drop pour sound.');
+  assert.ok(soundPage.probe.contexts >= 1, 'manual sound test should create an AudioContext');
+  assert.ok(soundPage.probe.bufferSources >= 1, 'manual sound test should play the watery noise bed');
+  assert.ok(soundPage.probe.oscillators >= 3, 'manual sound test should play the glug tones');
+  assert.ok(soundPage.audioSrc.endsWith('/tests/fixtures/pour-sound.wav'));
+  await soundTest.waitFor(
+    'document.querySelector("audio").readyState >= 1 && Number.isFinite(document.querySelector("audio").duration)',
+    { timeout: 5000, label: 'WAV sample metadata to load' },
+  );
+  const wavDuration = await soundTest.evaluate('document.querySelector("audio").duration');
+  assert.ok(wavDuration > 0.9 && wavDuration < 1.1, 'WAV sample should be about one second long');
+  assertLocalRequests(soundTest, staticServer.url, 'sound-test page');
+  assert.deepEqual(soundTest.pageErrors, [], 'sound-test page has no console errors');
+  await soundTest.close();
+  console.log('  ✓ sound-test page — live 2-drop button and loaded 1.0s WAV sample');
 
   console.log('Browser checks passed. Screenshots saved in screenshots/.');
 } catch (error) {

@@ -41,6 +41,8 @@ npm run test:browser
 
 The browser check launches local Chrome or Edge headlessly, drives real mouse, touch, and dialog input at 1440×900, 360×780, and 320×640, observes the traveling bottle, vertical pour stream and Web Audio calls, and refreshes the screenshots in [`screenshots/`](screenshots/). It uses the built-in DevTools protocol, so there are no test dependencies. Set `CHROME_PATH` if the browser is installed somewhere unusual. Both suites pass on this branch.
 
+The same check renders the pour sound offline, asserts it is neither silent nor clipped, and writes a two-drop WAV sample to [`tests/fixtures/pour-sound.wav`](tests/fixtures/pour-sound.wav). To audition the sound alone, open [`tests/manual/sound-test.html`](tests/manual/sound-test.html) through the local preview.
+
 ## Files
 
 - [`index.html`](index.html), [`styles.css`](styles.css) — static page and quiet stillroom styling

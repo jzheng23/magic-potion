@@ -5,14 +5,15 @@
  * Browsers only allow audio after a user gesture, so the AudioContext is
  * created lazily on the first pour and resumed there if needed.
  */
-const MASTER_LEVEL = 0.8;
+const MASTER_LEVEL = 0.95;
 
 export class SoundKit {
-  constructor() {
+  constructor(random = Math.random) {
     this.AudioContextClass =
       typeof window !== 'undefined'
         ? window.AudioContext || window.webkitAudioContext
         : null;
+    this.random = typeof random === 'function' ? random : Math.random;
     this.context = null;
     this.master = null;
     this.noiseBuffer = null;
@@ -62,7 +63,7 @@ export class SoundKit {
     const data = buffer.getChannelData(0);
     let smoothed = 0;
     for (let index = 0; index < length; index += 1) {
-      const white = Math.random() * 2 - 1;
+      const white = this.random() * 2 - 1;
       smoothed = (smoothed + 0.08 * white) / 1.08;
       data[index] = smoothed * 3.2;
     }
@@ -88,8 +89,8 @@ export class SoundKit {
 
     const streamGain = context.createGain();
     streamGain.gain.setValueAtTime(0.0001, now);
-    streamGain.gain.linearRampToValueAtTime(0.16, now + 0.055);
-    streamGain.gain.setValueAtTime(0.12, now + duration * 0.62);
+    streamGain.gain.linearRampToValueAtTime(0.3, now + 0.055);
+    streamGain.gain.setValueAtTime(0.2, now + duration * 0.62);
     streamGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     noise.connect(filter);
@@ -106,8 +107,8 @@ export class SoundKit {
         now +
         0.035 +
         index * ((duration * 0.66) / glugCount) +
-        Math.random() * 0.018;
-      const end = start + 0.085 + Math.random() * 0.02;
+        this.random() * 0.018;
+      const end = start + 0.085 + this.random() * 0.02;
       const base = baseFrequencies[index % baseFrequencies.length];
 
       const oscillator = context.createOscillator();
@@ -117,7 +118,7 @@ export class SoundKit {
 
       const glugGain = context.createGain();
       glugGain.gain.setValueAtTime(0.0001, start);
-      glugGain.gain.linearRampToValueAtTime(0.065, start + 0.014);
+      glugGain.gain.linearRampToValueAtTime(0.12, start + 0.014);
       glugGain.gain.exponentialRampToValueAtTime(0.0001, end);
 
       oscillator.connect(glugGain);
