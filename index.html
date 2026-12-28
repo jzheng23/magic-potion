@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#EFE8DA">
+    <meta
+      name="description"
+      content="Magic Potion is a quiet one-blend demo: lift a bottle, pour a virtue, and let every colour find its own home."
+    >
+    <title>First Bloom · Magic Potion</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Ccircle cx='24' cy='24' r='23' fill='%23dfe8db'/%3E%3Cpath d='M12 24Q24 28 36 24L34 33Q24 40 14 33Z' fill='%234f6a58'/%3E%3Crect x='10' y='21' width='28' height='5' rx='2.5' fill='%23405b4b'/%3E%3Cpath d='M24 22C23 15 26 11 32 9C32 15 29 19 24 22Z' fill='%23819e87'/%3E%3C/svg%3E"
+    >
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="botanical-sprig" viewBox="0 0 240 420">
+        <g fill="none" stroke="#7E9985" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M96 420C50 350 132 310 92 242 64 196 108 158 92 96 84 62 116 36 122 4" opacity=".55"/>
+          <path d="M92 365C62 360 44 338 36 306 68 316 86 336 92 365Z" fill="#93AB98" stroke="none" opacity=".48"/>
+          <path d="M106 316C134 310 152 290 162 260 130 268 112 288 106 316Z" fill="#A8BEA4" stroke="none" opacity=".45"/>
+          <path d="M88 258C60 246 46 222 42 192 70 204 84 228 88 258Z" fill="#93AB98" stroke="none" opacity=".42"/>
+          <path d="M94 198C120 188 136 168 142 138 116 148 100 168 94 198Z" fill="#A8BEA4" stroke="none" opacity=".42"/>
+          <path d="M92 124C68 112 58 90 56 64 82 78 92 98 92 124Z" fill="#93AB98" stroke="none" opacity=".4"/>
+          <path d="M98 82C118 70 128 50 130 26 108 38 98 56 98 82Z" fill="#A8BEA4" stroke="none" opacity=".42"/>
+          <circle cx="150" cy="222" r="4" fill="#BE925F" stroke="none" opacity=".35"/>
+          <circle cx="40" cy="156" r="3" fill="#B17D86" stroke="none" opacity=".35"/>
+          <circle cx="142" cy="106" r="2.5" fill="#B17D86" stroke="none" opacity=".3"/>
+        </g>
+      </symbol>
+      <symbol
+        id="icon-undo"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M9.5 7.5 4.5 12l5 4.5"/>
+        <path d="M5 12h9.2a5.3 5.3 0 1 1 0 10.6H9.5"/>
+      </symbol>
+      <symbol
+        id="icon-restart"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M20 12a8 8 0 1 1-2.35-5.65"/>
+        <path d="M20 4v5h-5"/>
+      </symbol>
+      <symbol
+        id="icon-close"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="m6 6 12 12M18 6 6 18"/>
+      </symbol>
+      <symbol id="icon-spark" viewBox="0 0 24 24">
+        <path
+          d="M12 2.8c.8 5 3.2 7.4 8.2 8.2-5 .8-7.4 3.2-8.2 8.2-.8-5-3.2-7.4-8.2-8.2 5-.8 7.4-3.2 8.2-8.2Z"
+          fill="currentColor"
+        />
+        <circle cx="19" cy="4.6" r="1.4" fill="currentColor" opacity=".55"/>
+      </symbol>
+    </svg>
+
+    <div class="page">
+      <svg class="botanical botanical--left" viewBox="0 0 240 420" aria-hidden="true" focusable="false">
+        <use href="#botanical-sprig"/>
+      </svg>
+      <svg class="botanical botanical--right" viewBox="0 0 240 420" aria-hidden="true" focusable="false">
+        <use href="#botanical-sprig"/>
+      </svg>
+
+      <header class="site-header">
+        <div class="brand">
+          <svg class="brand__mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+            <circle cx="24" cy="24" r="22.5" fill="#DFE8DB" stroke="#7F9A86" stroke-opacity=".45"/>
+            <path d="M12 24Q24 28 36 24L34 33Q24 40 14 33Z" fill="#4F6A58"/>
+            <rect x="10" y="21.5" width="28" height="4.5" rx="2.25" fill="#405B4B"/>
+            <path d="M24 22C23 15 26 11 32 9C32 15 29 19 24 22Z" fill="#819E87"/>
+            <path d="M25 21C22 17 19 16 16 16C17 19 20 21 25 21Z" fill="#A6BBA3"/>
+            <circle cx="19" cy="29" r="1.7" fill="#E6C6C9"/>
+            <circle cx="28" cy="31" r="1.4" fill="#E5D2B1"/>
+          </svg>
+          <span class="brand__copy">
+            <span class="brand__name">Magic <em>Potion</em></span>
+            <span class="brand__tag">a quiet blending ritual</span>
+          </span>
+        </div>
+        <span class="demo-pill"><span class="demo-pill__dot" aria-hidden="true"></span>One blend · demo</span>
+      </header>
+
+      <main id="play" class="stillroom">
+        <section class="intro" aria-labelledby="level-title">
+          <p class="eyebrow" id="level-eyebrow">Blend 01 · Gentle</p>
+          <h1 id="level-title">First Bloom</h1>
+          <p class="blurb" id="level-blurb">Three virtues, two empty vessels, and all the time you need.</p>
+        </section>
+
+        <section class="shelf-card" aria-labelledby="shelf-heading">
+          <h2 class="sr-only" id="shelf-heading">Potion shelf</h2>
+
+          <div class="shelf-meta">
+            <div class="legend" id="virtue-legend" role="list" aria-label="Virtues in this blend"></div>
+            <p class="move-count">
+              <span id="move-count">0</span> <span id="move-word">pours</span>
+              <span class="move-note">· no hurry</span>
+            </p>
+          </div>
+
+          <p class="rule-line">
+            <svg class="rule-spark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <use href="#icon-spark"/>
+            </svg>
+            <span>Tap a bottle, then another. Empty, or the same color &amp; mark.</span>
+          </p>
+
+          <div
+            class="shelf"
+            id="shelf"
+            role="group"
+            aria-label="Potion bottles. Choose a bottle, then choose where to pour."
+          ></div>
+
+          <p class="shelf-message" id="shelf-message" role="status" aria-live="polite" aria-atomic="true">
+            Choose a bottle to lift.
+          </p>
+
+          <div class="actions" aria-label="Shelf controls">
+            <button class="btn" id="undo-btn" type="button" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-undo"/></svg>
+              Undo
+            </button>
+            <button class="btn" id="restart-btn" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-restart"/></svg>
+              Restart
+            </button>
+          </div>
+        </section>
+
+        <p class="quiet-note">No clocks, lives, or scores. Just the next quiet pour.</p>
+      </main>
+
+      <footer class="site-footer">
+        <span>Magic Potion</span>
+        <span aria-hidden="true">·</span>
+        <span>a one-blend demo</span>
+      </footer>
+    </div>
+
+    <dialog class="dialog" id="result-dialog" aria-labelledby="result-title" aria-describedby="result-copy">
+      <div class="dialog__inner">
+        <button class="dialog__close" id="result-close" type="button" aria-label="Close result">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg>
+        </button>
+        <div id="result-art"></div>
+        <p class="eyebrow" id="result-eyebrow"></p>
+        <h2 id="result-title"></h2>
+        <p class="dialog__copy" id="result-copy"></p>
+        <div class="result-actions">
+          <button class="btn btn--primary" id="result-primary" type="button" autofocus></button>
+          <button class="btn" id="result-secondary" type="button"></button>
+        </div>
+      </div>
+    </dialog>
+
+    <div class="pour-layer" id="pour-layer" aria-hidden="true"></div>
+
+    <noscript>
+      <p class="noscript-note">Magic Potion needs JavaScript to pour its potions. Please enable it and reload.</p>
+    </noscript>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

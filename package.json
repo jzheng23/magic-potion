@@ -1,0 +1,13 @@
+{
+  "name": "magic-potion",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Magic Potion — a quiet, original one-level pour-puzzle demo.",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "serve": "node scripts/serve.mjs",
+    "test": "node tests/unit/run.mjs",
+    "test:browser": "node tests/browser/check.mjs"
+  }
+}
