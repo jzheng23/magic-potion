@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEVELS, PLANNED_LEVEL_COUNT } from '../../src/levels.js';
@@ -58,6 +58,13 @@ test('the eight virtue colours and marks are fixed and unique', () => {
   }
 });
 
+test('the single bundled pour clip is present and compact', async () => {
+  const clip = await stat(join(ROOT, 'assets', 'audio', 'pour-water.mp3'));
+  assert.equal(clip.isFile(), true);
+  assert.ok(clip.size > 20_000, 'pour clip should contain real audio');
+  assert.ok(clip.size < 80_000, 'pour clip should stay small');
+});
+
 test('runtime files make no external requests and use no third-party runtime', async () => {
   const html = await readFile(join(ROOT, 'index.html'), 'utf8');
   const css = await readFile(join(ROOT, 'styles.css'), 'utf8');
@@ -66,6 +73,7 @@ test('runtime files make no external requests and use no third-party runtime', a
   const js = await Promise.all(
     jsFiles.map((name) => readFile(join(srcDir, name), 'utf8')),
   );
+  const jsSource = js.join('\n');
   const runtime = [html, css, ...js].join('\n');
 
   // wk3 is only an XML namespace in the data-URI favicon, never a request.
@@ -74,7 +82,10 @@ test('runtime files make no external requests and use no third-party runtime', a
     '',
   );
   assert.doesNotMatch(withoutSvgNamespace, /https?:\/\//i);
-  assert.doesNotMatch(withoutSvgNamespace, /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/);
+  assert.doesNotMatch(withoutSvgNamespace, /\b(XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/);
+  const fetchCalls = jsSource.match(/\bfetch\(/g) ?? [];
+  assert.equal(fetchCalls.length, 1, 'only the local pour recording should be fetched');
+  assert.match(jsSource, /fetch\(this\.sourceUrl\)/);
   assert.doesNotMatch(css, /@import\s+(?:url\()?['"]?https?:/i);
   assert.doesNotMatch(html, /<(?:script|img|link|iframe)[^>]+(?:src|href)=["'](?:https?:)?\/\//i);
   assert.doesNotMatch(html, /url\(\s*['"]?https?:/i);

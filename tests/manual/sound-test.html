@@ -126,17 +126,15 @@
     <main>
       <p class="eyebrow">Magic Potion · manual test</p>
       <h1>Pour sound test</h1>
-      <p>Just the synthesized pouring sound, with no animation or gameplay.</p>
+      <p>The bundled pour recording, with no animation or gameplay. Every pour in the game uses this same sound.</p>
 
-      <div class="sounds" aria-label="Play synthesized pour sounds">
-        <button type="button" data-drops="1">1 drop</button>
-        <button type="button" class="primary" data-drops="2">2 drops</button>
-        <button type="button" data-drops="3">3 drops</button>
+      <div class="sounds" aria-label="Play the pour sound">
+        <button type="button" class="primary" data-sound>Play pour sound</button>
       </div>
 
-      <div class="divider">Rendered sample</div>
-      <audio controls src="../fixtures/pour-sound.wav">
-        <a href="../fixtures/pour-sound.wav">Download the rendered two-drop sample</a>
+      <div class="divider">Bundled clip</div>
+      <audio controls preload="metadata" src="../../assets/audio/pour-water.mp3">
+        <a href="../../assets/audio/pour-water.mp3">Download the pour clip</a>
       </audio>
 
       <p class="status" id="status" role="status" aria-live="polite"></p>
@@ -149,15 +147,13 @@
       const sound = new SoundKit();
       const status = document.querySelector('#status');
 
-      for (const button of document.querySelectorAll('button[data-drops]')) {
-        button.addEventListener('click', () => {
-          const drops = Number(button.dataset.drops);
-          const played = sound.playPour(drops, 0);
-          status.textContent = played
-            ? `Played the ${drops}-drop pour sound.`
-            : 'This browser does not support Web Audio.';
-        });
-      }
+      const playButton = document.querySelector('button[data-sound]');
+      playButton.addEventListener('click', () => {
+        const played = sound.playPour(0);
+        status.textContent = played
+          ? 'Played the pour sound.'
+          : 'This browser cannot play the pour sound.';
+      });
     </script>
   </body>
 </html>

@@ -258,7 +258,7 @@ function handleTap(index) {
       event.count,
       sourceArtMarkup,
     );
-    sound.playPour(event.count, 0.17);
+    sound.playPour(0.17);
 
     if (state.status === 'won') {
       setMessage(`Every virtue is settled. ${level.name} is complete.`);
