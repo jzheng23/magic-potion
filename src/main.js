@@ -6,7 +6,12 @@ import { SoundKit } from './audio.js';
 
 const level = LEVELS[0];
 const sound = new SoundKit();
-const POUR_ANIMATION_MS = 600;
+const BOTTLE_MOUTH_RATIO = 12 / 204;
+const POUR_MOVE_MS = 220;
+const POUR_STREAM_MS = 300;
+const POUR_RETURN_MS = 260;
+const POUR_ANIMATION_MS = POUR_MOVE_MS + POUR_STREAM_MS + POUR_RETURN_MS;
+const RESULT_DELAY_MS = 900;
 
 const elements = {
   eyebrow: document.querySelector('#level-eyebrow'),
@@ -156,7 +161,7 @@ function clearResultTimer() {
 
 function scheduleResult(status) {
   clearResultTimer();
-  const delay = 640;
+  const delay = RESULT_DELAY_MS;
   app.resultTimer = window.setTimeout(() => {
     app.resultTimer = null;
     if (app.game.status === status && !elements.resultDialog.open) {
@@ -219,7 +224,15 @@ function invalidMessage(event, previous) {
   return "That pour doesn't work. Try another bottle.";
 }
 
+function clearPourEffects() {
+  for (const button of elements.shelf.querySelectorAll('.bottle-btn')) {
+    button.classList.remove('is-source-away', 'is-receiving');
+  }
+  elements.pourLayer.replaceChildren();
+}
+
 function handleTap(index) {
+  clearPourEffects();
   const previous = app.game;
   const { state, event } = tapBottle(previous, index);
 
@@ -231,11 +244,21 @@ function handleTap(index) {
   }
 
   if (event.type === 'pour') {
+    const sourceArtMarkup =
+      elements.shelf.querySelector(
+        `[data-bottle="${event.from}"] .bottle-art`,
+      )?.outerHTML ?? null;
     clearResultTimer();
     app.game = state;
     render();
-    animatePour(event.from, event.to, event.virtue, event.count);
-    sound.playPour(event.count);
+    animatePour(
+      event.from,
+      event.to,
+      event.virtue,
+      event.count,
+      sourceArtMarkup,
+    );
+    sound.playPour(event.count, 0.17);
 
     if (state.status === 'won') {
       setMessage(`Every virtue is settled. ${level.name} is complete.`);
@@ -270,6 +293,7 @@ function handleTap(index) {
 
 function handleUndo() {
   clearResultTimer();
+  clearPourEffects();
   if (app.game.history.length === 0) return;
   app.game = undo(app.game).state;
   render();
@@ -278,6 +302,7 @@ function handleUndo() {
 
 function restartGame({ focusFirst = false } = {}) {
   clearResultTimer();
+  clearPourEffects();
   app.game = createGame(level);
   render();
   setMessage('A fresh start. The bottles are just as they began.');
@@ -314,7 +339,7 @@ function runResultAction(action) {
   });
 }
 
-function animatePour(fromIndex, toIndex, virtueId, count) {
+function animatePour(fromIndex, toIndex, virtueId, count, sourceArtMarkup) {
   const virtue = getVirtue(virtueId);
   if (!virtue) return;
 
@@ -330,98 +355,133 @@ function animatePour(fromIndex, toIndex, virtueId, count) {
 
   const sourceRect = sourceArt.getBoundingClientRect();
   const targetRect = targetArt.getBoundingClientRect();
-  const direction =
-    Math.abs(targetRect.left - sourceRect.left) < 2
-      ? 0
-      : targetRect.left > sourceRect.left
-        ? 1
-        : -1;
-
-  // Tilt the source toward its destination for the length of the pour.
-  sourceButton.style.setProperty('--pour-tilt', `${direction * 9}deg`);
-  sourceButton.style.transformOrigin = direction > 0 ? '28% 82%' : '72% 82%';
-  sourceButton.classList.add('is-pouring');
-  targetButton.classList.add('is-receiving');
-  window.setTimeout(() => {
-    sourceButton.classList.remove('is-pouring');
-    targetButton.classList.remove('is-receiving');
-  }, POUR_ANIMATION_MS + 120);
-
+  const sourceMouthX = sourceRect.left + sourceRect.width * 0.5;
+  const sourceMouthY = sourceRect.top + sourceRect.height * BOTTLE_MOUTH_RATIO;
+  const targetMouthX = targetRect.left + targetRect.width * 0.5;
+  const targetMouthY = targetRect.top + targetRect.height * BOTTLE_MOUTH_RATIO;
+  const hoverGap = Math.max(22, targetRect.height * 0.26);
+  const movedMouthY = targetMouthY - hoverGap;
+  const tx = targetMouthX - sourceMouthX;
+  const ty = movedMouthY - sourceMouthY;
+  const tilt = tx >= 0 ? 105 : -105;
   const dropCount = Math.max(1, Math.min(3, count));
-  const startX =
-    sourceRect.left +
-    sourceRect.width * 0.5 +
-    direction * sourceRect.width * 0.12;
-  const startY = sourceRect.top + sourceRect.height * 0.075;
-  const endX = targetRect.left + targetRect.width * 0.5;
-  const endY = targetRect.top + targetRect.height * 0.06;
-  const dx = endX - startX;
-  const controlLift = Math.max(
-    42,
-    Math.min(96, Math.abs(dx) * 0.26 + sourceRect.height * 0.14),
-  );
-  const controlX = startX + dx * 0.5;
-  const controlY = Math.min(startY, endY) - controlLift;
-  const pathData = `M ${startX.toFixed(1)} ${startY.toFixed(1)} Q ${controlX.toFixed(1)} ${controlY.toFixed(1)} ${endX.toFixed(1)} ${endY.toFixed(1)}`;
+
+  // The stream falls from the hovering bottle mouth straight into the target.
+  const streamDelay = POUR_MOVE_MS - 40;
+  const streamDuration = POUR_STREAM_MS + 10;
+  const streamTop = movedMouthY + sourceRect.height * 0.008;
+  const streamBottom = targetMouthY + targetRect.height * 0.035;
+  const streamSpan = streamBottom - streamTop;
+  const drift = Math.max(4, sourceRect.width * 0.08);
+  const streamPath = `M ${targetMouthX.toFixed(1)} ${streamTop.toFixed(1)} C ${(targetMouthX - drift).toFixed(1)} ${(streamTop + streamSpan * 0.35).toFixed(1)}, ${(targetMouthX + drift).toFixed(1)} ${(streamTop + streamSpan * 0.7).toFixed(1)}, ${targetMouthX.toFixed(1)} ${streamBottom.toFixed(1)}`;
   const streamWidth =
     Math.max(5, Math.min(9, sourceRect.width * 0.085)) *
     (1 + (dropCount - 1) * 0.07);
-  const animationDuration = 560 + (dropCount - 1) * 25;
 
-  // Each pour gets its own small overlay SVG, removed when its animation ends.
   const wrapper = document.createElement('div');
   wrapper.innerHTML = `<svg class="pour-stream-svg" aria-hidden="true" focusable="false">
     <g class="pour-stream-ribbon">
-      <path class="pour-stream pour-stream--halo" d="${pathData}" stroke="${virtue.color}" stroke-width="${(streamWidth * 2.3).toFixed(1)}"/>
-      <path class="pour-stream pour-stream--body" d="${pathData}" stroke="${virtue.color}" stroke-width="${streamWidth.toFixed(1)}"/>
-      <path class="pour-stream pour-stream--shine" d="${pathData}" stroke-width="${Math.max(1.3, streamWidth * 0.28).toFixed(1)}"/>
+      <path class="pour-stream pour-stream--halo" d="${streamPath}" stroke="${virtue.color}" stroke-width="${(streamWidth * 2.3).toFixed(1)}"/>
+      <path class="pour-stream pour-stream--body" d="${streamPath}" stroke="${virtue.color}" stroke-width="${streamWidth.toFixed(1)}"/>
+      <path class="pour-stream pour-stream--shine" d="${streamPath}" stroke-width="${Math.max(1.3, streamWidth * 0.28).toFixed(1)}"/>
     </g>
   </svg>`;
   const svg = wrapper.firstElementChild;
   const ribbon = svg?.querySelector('.pour-stream-ribbon');
   const paths = svg ? [...svg.querySelectorAll('.pour-stream')] : [];
-  if (!svg || !ribbon || paths.length === 0 || typeof ribbon.animate !== 'function') {
-    return;
-  }
-  elements.pourLayer.append(svg);
+  if (svg && ribbon && paths.length > 0 && typeof ribbon.animate === 'function') {
+    elements.pourLayer.append(svg);
+    try {
+      for (const path of paths) {
+        const length = path.getTotalLength();
+        path.style.strokeDasharray = `${length}px`;
+        path.style.strokeDashoffset = `${length}px`;
+        path.animate(
+          [
+            { strokeDashoffset: `${length}px` },
+            { offset: 0.6, strokeDashoffset: '0px' },
+            { strokeDashoffset: '0px' },
+          ],
+          {
+            duration: streamDuration,
+            delay: streamDelay,
+            easing: 'cubic-bezier(0.22, 0.7, 0.3, 1)',
+            fill: 'both',
+          },
+        );
+      }
 
-  try {
-    for (const path of paths) {
-      const length = path.getTotalLength();
-      path.style.strokeDasharray = `${length}px`;
-      path.style.strokeDashoffset = `${length}px`;
-      path.animate(
+      const ribbonAnimation = ribbon.animate(
         [
-          { strokeDashoffset: `${length}px` },
-          { offset: 0.62, strokeDashoffset: '0px' },
-          { strokeDashoffset: '0px' },
+          { opacity: 0 },
+          { offset: 0.12, opacity: 1 },
+          { offset: 0.78, opacity: 1 },
+          { opacity: 0 },
         ],
         {
-          duration: animationDuration,
-          easing: 'cubic-bezier(0.22, 0.7, 0.3, 1)',
+          duration: streamDuration,
+          delay: streamDelay,
+          easing: 'ease',
           fill: 'both',
         },
       );
+      ribbonAnimation.finished
+        .catch(() => {})
+        .finally(() => svg.remove());
+    } catch {
+      svg.remove();
     }
+  }
 
-    const ribbonAnimation = ribbon.animate(
+  // A copy of the source bottle, still holding its pre-pour potion, travels
+  // over the destination, tips to pour, holds, and glides back to its slot.
+  const bottleWrapper = document.createElement('div');
+  bottleWrapper.className = 'pour-bottle';
+  bottleWrapper.innerHTML = sourceArtMarkup ?? sourceArt.outerHTML;
+  bottleWrapper.style.left = `${sourceRect.left}px`;
+  bottleWrapper.style.top = `${sourceRect.top}px`;
+  bottleWrapper.style.width = `${sourceRect.width}px`;
+  bottleWrapper.style.height = `${sourceRect.height}px`;
+  bottleWrapper.style.transformOrigin = `50% ${(BOTTLE_MOUTH_RATIO * 100).toFixed(2)}%`;
+  elements.pourLayer.append(bottleWrapper);
+
+  sourceButton.classList.add('is-source-away');
+  targetButton.classList.add('is-receiving');
+
+  let cleanedUp = false;
+  const cleanup = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    bottleWrapper.remove();
+    sourceButton.classList.remove('is-source-away');
+    targetButton.classList.remove('is-receiving');
+  };
+
+  const overTarget = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) rotate(${tilt}deg)`;
+  const moveEndsAt = POUR_MOVE_MS / POUR_ANIMATION_MS;
+  const pourEndsAt = (POUR_MOVE_MS + POUR_STREAM_MS) / POUR_ANIMATION_MS;
+
+  try {
+    const bottleAnimation = bottleWrapper.animate(
       [
-        { opacity: 0 },
-        { offset: 0.1, opacity: 1 },
-        { offset: 0.8, opacity: 1 },
-        { opacity: 0 },
+        {
+          transform: 'translate(0px, 0px) rotate(0deg)',
+          easing: 'cubic-bezier(0.22, 0.75, 0.25, 1)',
+        },
+        { offset: moveEndsAt, transform: overTarget, easing: 'linear' },
+        {
+          offset: pourEndsAt,
+          transform: overTarget,
+          easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+        },
+        { transform: 'translate(0px, 0px) rotate(0deg)' },
       ],
-      {
-        duration: animationDuration,
-        easing: 'ease',
-        fill: 'both',
-      },
+      { duration: POUR_ANIMATION_MS, fill: 'both' },
     );
-    ribbonAnimation.finished
-      .catch(() => {})
-      .finally(() => svg.remove());
+    bottleAnimation.finished.catch(() => {}).finally(cleanup);
+    window.setTimeout(cleanup, POUR_ANIMATION_MS + 300);
   } catch {
-    svg.remove();
+    cleanup();
   }
 }
 

@@ -303,8 +303,8 @@ class Page {
     await this.touchTap(rect.x + rect.width / 2, rect.y + rect.height / 2);
   }
 
-  async screenshot(filename) {
-    await delay(180);
+  async screenshot(filename, settleMs = 180) {
+    if (settleMs > 0) await delay(settleMs);
     const result = await this.client.send(
       'Page.captureScreenshot',
       { format: 'png', fromSurface: true, captureBeyondViewport: false },
@@ -670,29 +670,67 @@ try {
     { label: 'first pour counted' },
   );
   const pourFx = await desktop.evaluate(`(() => {
-    const stream = document.querySelector('#pour-layer .pour-stream-svg');
-    const paths = stream ? [...stream.querySelectorAll('.pour-stream')] : [];
+    const layer = document.querySelector('#pour-layer');
+    const traveling = layer.querySelector('.pour-bottle');
+    const streams = [...layer.querySelectorAll('.pour-stream-svg')];
+    const paths = streams.flatMap((stream) => [...stream.querySelectorAll('.pour-stream')]);
     return {
-      streams: document.querySelectorAll('#pour-layer .pour-stream-svg').length,
+      travelingBottles: layer.querySelectorAll('.pour-bottle').length,
+      travelingHasArt: Boolean(traveling?.querySelector('.bottle-art')),
+      streams: streams.length,
       paths: paths.length,
       lengths: paths.map((path) => path.getTotalLength()),
-      runningAnimations: stream ? stream.getAnimations({ subtree: true }).length : 0,
-      sourceTilting: document.querySelector('button[data-bottle="0"]').classList.contains('is-pouring'),
+      runningAnimations: layer.getAnimations({ subtree: true }).length,
+      sourceAway: document.querySelector('button[data-bottle="0"]').classList.contains('is-source-away'),
       targetGlowing: document.querySelector('button[data-bottle="3"]').classList.contains('is-receiving'),
       audio: window.__audioProbe,
     };
   })()`);
-  assert.ok(pourFx.streams >= 1, 'a visible pour stream should be on screen');
+  assert.equal(pourFx.travelingBottles, 1, 'a copy of the source bottle should travel to the target');
+  assert.equal(pourFx.travelingHasArt, true, 'the traveling bottle should carry its glass artwork');
+  assert.equal(pourFx.streams, 1, 'one vertical pour stream should be on screen');
   assert.equal(pourFx.paths, 3, 'the stream has halo, body and shine layers');
   assert.ok(pourFx.lengths.every((length) => length > 0), 'stream paths should have length');
-  assert.ok(pourFx.runningAnimations >= 4, 'the stream should be animating');
-  assert.equal(pourFx.sourceTilting, true, 'the source bottle should tilt');
+  assert.ok(pourFx.runningAnimations >= 5, 'the traveling bottle and stream should be animating');
+  assert.equal(pourFx.sourceAway, true, 'the stationary source bottle should be hidden while its copy travels');
   assert.equal(pourFx.targetGlowing, true, 'the target bottle should receive the glow');
   assert.equal(pourFx.audio.available, true, 'Web Audio should be available in Chrome');
   assert.ok(pourFx.audio.contexts >= 1, 'the first pour should create an AudioContext');
   assert.ok(pourFx.audio.bufferSources >= 1, 'the pour should schedule the watery noise bed');
   assert.ok(pourFx.audio.oscillators >= 3, 'the pour should schedule soft glug tones');
-  await desktop.screenshot('desktop-pour.png');
+
+  // Let the copied bottle arrive above the target, tip, and start pouring.
+  await delay(140);
+  const staging = await desktop.evaluate(`(() => {
+    const traveling = document.querySelector('#pour-layer .pour-bottle');
+    const target = document.querySelector('button[data-bottle="3"] .bottle-art');
+    if (!traveling || !target) return null;
+    const travelingRect = traveling.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    return {
+      travelingLeft: travelingRect.left,
+      travelingRight: travelingRect.right,
+      travelingTop: travelingRect.top,
+      targetMouthX: targetRect.left + targetRect.width * 0.5,
+      targetTop: targetRect.top,
+      transform: getComputedStyle(traveling).transform,
+    };
+  })()`);
+  assert.ok(staging, 'the traveling bottle should still be over the target');
+  assert.notEqual(staging.transform, 'none', 'the traveling bottle should be moved and tilted');
+  assert.ok(
+    staging.targetMouthX >= staging.travelingLeft &&
+      staging.targetMouthX <= staging.travelingRight,
+    'the moved bottle should span the target mouth',
+  );
+  assert.ok(staging.travelingTop < staging.targetTop, 'the moved bottle should hover above the target');
+  await delay(70);
+  await desktop.screenshot('desktop-pour.png', 0);
+
+  await desktop.waitFor(
+    'document.querySelectorAll("#pour-layer .pour-bottle").length === 0 && !document.querySelector("button[data-bottle=\\"0\\"]").classList.contains("is-source-away")',
+    { timeout: 3000, label: 'traveling bottle to return to its slot' },
+  );
 
   await desktop.clickSelector('button[data-bottle="2"]');
   await desktop.clickSelector('button[data-bottle="3"]');
@@ -754,7 +792,7 @@ try {
   assertLocalRequests(desktop, staticServer.url, 'desktop page');
   assert.deepEqual(desktop.pageErrors, [], 'desktop page has no console errors');
   await desktop.close();
-  console.log('  ✓ desktop 1440×900 — mouse, pour stream and sound, undo, solve, result');
+  console.log('  ✓ desktop 1440×900 — mouse, bottle-over-bottle pour and sound, undo, solve, result');
 
   // ---------- Phone 360 x 780: real touch input ----------
   const phone = await openPage(client, {

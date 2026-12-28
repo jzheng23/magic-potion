@@ -21,7 +21,7 @@ export class SoundKit {
   /**
    * Play a soft, water-like pour. Returns false when Web Audio is unavailable.
    */
-  playPour(count = 1) {
+  playPour(count = 1, delaySeconds = 0) {
     if (!this.AudioContextClass) return false;
 
     try {
@@ -29,7 +29,10 @@ export class SoundKit {
       if (context.state === 'suspended') {
         context.resume().catch(() => {});
       }
-      this.schedulePour(context, count);
+      const delay = Number.isFinite(delaySeconds)
+        ? Math.max(0, delaySeconds)
+        : 0;
+      this.schedulePour(context, count, delay);
       return true;
     } catch {
       return false;
@@ -68,8 +71,8 @@ export class SoundKit {
     return buffer;
   }
 
-  schedulePour(context, count) {
-    const now = context.currentTime + 0.012;
+  schedulePour(context, count, delaySeconds = 0) {
+    const now = context.currentTime + 0.012 + delaySeconds;
     const drops = Math.max(1, Math.min(3, Number.isFinite(count) ? count : 1));
     const duration = 0.4 + drops * 0.045;
 

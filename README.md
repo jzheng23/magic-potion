@@ -22,7 +22,7 @@ Or pass a port: `node scripts/serve.mjs 4310`. Any static file server works; ES 
 - Choose a bottle to lift its top potion, then choose a second bottle.
 - It pours only if the second bottle is empty or its top potion has the same color and mark. The pour moves as many matching drops as fit.
 - Each of the five bottles holds four drops. First Bloom has a shortest solution of **seven pours**.
-- Every successful pour tilts the source bottle toward its destination and draws a short colored stream into the target.
+- Every successful pour lifts the source bottle over its destination, tips it to pour a short colored stream down into the target, then glides it back to its slot.
 - Each pour also plays a soft, low-volume water sound synthesized in the browser with Web Audio. There are no audio files; browsers start sound on the first click or tap.
 - **Undo** steps back one pour; **Restart** returns the shelf to the beginning.
 - When every non-empty bottle holds one full virtue, a gentle result appears with options to blend again or admire the shelf. A full dead end is handled the same way, with undo or restart.
@@ -39,7 +39,7 @@ npm test            # 17 unit tests: rules, solver, level and offline checks
 npm run test:browser
 ```
 
-The browser check launches local Chrome or Edge headlessly, drives real mouse, touch, and dialog input at 1440×900, 360×780, and 320×640, observes the pour stream and Web Audio calls, and refreshes the screenshots in [`screenshots/`](screenshots/). It uses the built-in DevTools protocol, so there are no test dependencies. Set `CHROME_PATH` if the browser is installed somewhere unusual. Both suites pass on this branch.
+The browser check launches local Chrome or Edge headlessly, drives real mouse, touch, and dialog input at 1440×900, 360×780, and 320×640, observes the traveling bottle, vertical pour stream and Web Audio calls, and refreshes the screenshots in [`screenshots/`](screenshots/). It uses the built-in DevTools protocol, so there are no test dependencies. Set `CHROME_PATH` if the browser is installed somewhere unusual. Both suites pass on this branch.
 
 ## Files
 
