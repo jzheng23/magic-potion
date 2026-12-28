@@ -13,12 +13,13 @@ import { LEVELS } from '../../src/levels.js';
 
 const FIRST_BLOOM_SOLUTION = [
   { from: 0, to: 3 },
-  { from: 2, to: 0 },
-  { from: 1, to: 2 },
+  { from: 1, to: 0 },
   { from: 1, to: 3 },
-  { from: 0, to: 1 },
+  { from: 2, to: 1 },
   { from: 2, to: 0 },
-  { from: 2, to: 3 },
+  { from: 2, to: 1 },
+  { from: 0, to: 2 },
+  { from: 0, to: 3 },
 ];
 
 function play(game, from, to) {
@@ -27,7 +28,7 @@ function play(game, from, to) {
   return tapBottle(selected.state, to);
 }
 
-test('First Bloom begins with five bottles, three mixed pours, and two empties', () => {
+test('First Bloom begins with four bottles, three mixed pours, and one empty', () => {
   const level = LEVELS[0];
   const game = createGame(level);
 
@@ -39,7 +40,8 @@ test('First Bloom begins with five bottles, three mixed pours, and two empties',
   assert.notEqual(game.bottles, level.bottles);
   assert.notEqual(game.bottles[0], level.bottles[0]);
   assert.equal(game.bottles[0].length, 4);
-  assert.deepEqual(game.bottles.slice(3), [[], []]);
+  assert.equal(game.bottles.length, 4);
+  assert.deepEqual(game.bottles.slice(3), [[]]);
 });
 
 test('selecting, setting down, and choosing an empty bottle behave gently', () => {
@@ -173,22 +175,20 @@ test('a complete bottle rests: it cannot be lifted or poured from', () => {
   assert.equal(tapBottle(game, 1).event.type, 'select');
 });
 
-test('First Bloom is won in seven pours and can be undone back to play', () => {
+test('First Bloom is won in eight pours and can be undone back to play', () => {
   let game = createGame(LEVELS[0]);
-  let movedDrops = 0;
 
   for (const [index, move] of FIRST_BLOOM_SOLUTION.entries()) {
     const result = play(game, move.from, move.to);
     assert.equal(result.event.type, 'pour', `move ${index + 1} should pour`);
     assert.ok(result.event.count >= 1, `move ${index + 1} should move a drop`);
-    movedDrops += result.event.count;
     game = result.state;
   }
 
-  assert.equal(movedDrops, 12, 'all three virtues return to their own bottles');
+  assert.equal(game.bottles.flat().length, 12, 'every drop stays on the shelf');
   assert.equal(game.status, 'won');
-  assert.equal(game.moves, 7);
-  assert.equal(game.history.length, 7);
+  assert.equal(game.moves, 8);
+  assert.equal(game.history.length, 8);
   assert.equal(isSolvedBottles(game.bottles, game.capacity), true);
   for (const bottle of game.bottles) {
     assert.ok(
@@ -204,8 +204,8 @@ test('First Bloom is won in seven pours and can be undone back to play', () => {
   const undone = undo(game);
   assert.equal(undone.event.type, 'undo');
   assert.equal(undone.state.status, 'playing');
-  assert.equal(undone.state.moves, 6);
-  assert.equal(undone.state.history.length, 6);
+  assert.equal(undone.state.moves, 7);
+  assert.equal(undone.state.history.length, 7);
   assert.equal(undone.state.selected, null);
   assert.equal(isSolvedBottles(undone.state.bottles, 4), false);
 });

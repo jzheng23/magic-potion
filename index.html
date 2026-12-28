@@ -188,7 +188,7 @@
         <span aria-hidden="true">·</span>
         <span>By Jian Zheng</span>
         <span aria-hidden="true">·</span>
-        <span>v0.3.0</span>
+        <span>v0.4.0</span>
         <span aria-hidden="true">·</span>
         <span>Made with DeepSeek</span>
       </footer>
@@ -258,6 +258,16 @@
         <h2 id="levels-title">Choose a blend</h2>
         <p class="levels-progress" id="levels-progress">0 of 20 blends settled.</p>
         <div class="progress-track" aria-hidden="true"><span id="levels-progress-fill"></span></div>
+        <div class="setting levels-unlock">
+          <div class="setting__copy">
+            <span class="setting__title" id="levels-unlock-label">Unlock all blends</span>
+            <small>Open every blend right away.</small>
+          </div>
+          <label class="switch">
+            <input id="levels-unlock" type="checkbox" role="switch" aria-labelledby="levels-unlock-label">
+            <span class="switch__track" aria-hidden="true"></span>
+          </label>
+        </div>
         <div class="level-grid" id="levels-grid"></div>
         <p class="levels-note" id="levels-note"></p>
       </div>
@@ -287,7 +297,7 @@
             <div class="setting">
               <div class="setting__copy">
                 <span class="setting__title" id="setting-sound-label">Sound</span>
-                <small>One soft pour, and nothing else.</small>
+                <small>The pour and the gentle settling sounds.</small>
               </div>
               <label class="switch">
                 <input id="setting-sound" type="checkbox" role="switch" aria-labelledby="setting-sound-label">

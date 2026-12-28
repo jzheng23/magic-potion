@@ -1123,6 +1123,13 @@ kbd {
   transition: width 0.3s ease;
 }
 
+.levels-unlock {
+  margin-top: 10px;
+  padding: 5px 0 8px;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+
 .level-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
@@ -1602,6 +1609,15 @@ kbd {
   pointer-events: none;
   filter: drop-shadow(0 15px 13px rgba(72, 57, 40, 0.16));
   will-change: transform;
+}
+
+.pour-bottle__art {
+  position: absolute;
+  inset: 0;
+}
+
+.pour-bottle__art--remaining {
+  opacity: 0;
 }
 
 .pour-bottle .bottle-art {

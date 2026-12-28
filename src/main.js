@@ -35,6 +35,7 @@ const POUR_MOVE_MS = 220;
 const POUR_STREAM_MS = 600;
 const POUR_RETURN_MS = 280;
 const POUR_ANIMATION_MS = POUR_MOVE_MS + POUR_STREAM_MS + POUR_RETURN_MS;
+const POUR_DRAIN_MS = 260;
 const COMPLETION_START_DELAY_MS = POUR_ANIMATION_MS + 40;
 const COMPLETION_ANIMATION_MS = 700;
 const VANISH_ANIMATION_MS = 430;
@@ -75,6 +76,7 @@ const elements = {
   levelsProgress: document.querySelector('#levels-progress'),
   levelsProgressFill: document.querySelector('#levels-progress-fill'),
   levelsNote: document.querySelector('#levels-note'),
+  levelsUnlock: document.querySelector('#levels-unlock'),
   pauseDialog: document.querySelector('#pause-dialog'),
   pauseClose: document.querySelector('#pause-close'),
   pauseReturn: document.querySelector('#pause-return'),
@@ -419,6 +421,7 @@ function renderLevelsDialog() {
 }
 
 function openLevels() {
+  syncSettingsUi();
   renderLevelsDialog();
   showDialog(elements.levelsDialog);
   window.requestAnimationFrame(() => {
@@ -437,6 +440,7 @@ function syncSettingsUi() {
   elements.settingSound.checked = app.save.settings.sound;
   elements.settingBreak.value = String(app.save.settings.breakMinutes);
   elements.settingUnlock.checked = app.save.settings.unlockAll;
+  elements.levelsUnlock.checked = app.save.settings.unlockAll;
 }
 
 function syncSoundUi() {
@@ -460,6 +464,18 @@ function setSound(enabled) {
 
 function toggleSound() {
   setSound(!app.save.settings.sound);
+}
+
+function setUnlockAll(enabled) {
+  app.save = updateSettings(app.save, { unlockAll: Boolean(enabled) });
+  persistSave(app.save);
+  syncSettingsUi();
+  if (elements.levelsDialog.open) renderLevelsDialog();
+  announce(
+    app.save.settings.unlockAll
+      ? 'All blends are unlocked.'
+      : 'Blends now open as you finish them.',
+  );
 }
 
 function openPause() {
@@ -667,7 +683,14 @@ function clearPourEffects() {
   elements.pourLayer.replaceChildren();
 }
 
-function animatePour(fromIndex, toIndex, virtueId, count, sourceArtMarkup) {
+function animatePour(
+  fromIndex,
+  toIndex,
+  virtueId,
+  count,
+  sourceArtMarkup,
+  remainingSourceArtMarkup,
+) {
   const virtue = getVirtue(virtueId);
   if (!virtue) return;
 
@@ -761,17 +784,44 @@ function animatePour(fromIndex, toIndex, virtueId, count, sourceArtMarkup) {
     }
   }
 
-  // A copy of the source bottle, still holding its pre-pour potion, travels
-  // over the destination, tips to pour, holds, and glides back to its slot.
+  // The copy starts with the source's pre-pour potion. As the stream begins,
+  // it cross-fades to the remaining potion, so the poured color is gone from
+  // the old bottle well before that bottle glides back to its slot.
   const bottleWrapper = document.createElement('div');
   bottleWrapper.className = 'pour-bottle';
-  bottleWrapper.innerHTML = sourceArtMarkup ?? sourceArt.outerHTML;
+  bottleWrapper.innerHTML = `
+    <div class="pour-bottle__art pour-bottle__art--full">${sourceArtMarkup ?? sourceArt.outerHTML}</div>
+    <div class="pour-bottle__art pour-bottle__art--remaining">${remainingSourceArtMarkup ?? sourceArt.outerHTML}</div>
+  `;
   bottleWrapper.style.left = `${sourceRect.left}px`;
   bottleWrapper.style.top = `${sourceRect.top}px`;
   bottleWrapper.style.width = `${sourceRect.width}px`;
   bottleWrapper.style.height = `${sourceRect.height}px`;
   bottleWrapper.style.transformOrigin = `50% ${(BOTTLE_MOUTH_RATIO * 100).toFixed(2)}%`;
   elements.pourLayer.append(bottleWrapper);
+
+  const fullArt = bottleWrapper.querySelector('.pour-bottle__art--full');
+  const remainingArt = bottleWrapper.querySelector(
+    '.pour-bottle__art--remaining',
+  );
+  if (
+    fullArt &&
+    remainingArt &&
+    typeof remainingArt.animate === 'function'
+  ) {
+    const drainTiming = {
+      duration: POUR_DRAIN_MS,
+      delay: streamDelay,
+      easing: 'cubic-bezier(0.25, 0.1, 0.3, 1)',
+      fill: 'both',
+    };
+    try {
+      fullArt.animate([{ opacity: 1 }, { opacity: 0 }], drainTiming);
+      remainingArt.animate([{ opacity: 0 }, { opacity: 1 }], drainTiming);
+    } catch {
+      // If the fade cannot run, the pour simply continues with the original art.
+    }
+  }
 
   sourceButton.classList.add('is-source-away');
   targetButton.classList.add('is-receiving');
@@ -971,10 +1021,16 @@ function handleTap(index) {
   }
 
   if (event.type === 'pour') {
-    const sourceArtMarkup =
-      elements.shelf.querySelector(
-        `[data-bottle="${event.from}"] .bottle-art`,
-      )?.outerHTML ?? null;
+    const sourceArtMarkup = bottleSvg({
+      layers: previous.bottles[event.from],
+      capacity: previous.capacity,
+      uid: 'pour-source-full',
+    });
+    const remainingSourceArtMarkup = bottleSvg({
+      layers: state.bottles[event.from],
+      capacity: state.capacity,
+      uid: 'pour-source-remaining',
+    });
     const completesBottle =
       isBottleComplete(state.bottles[event.to], state.capacity) &&
       !isBottleComplete(previous.bottles[event.to], previous.capacity);
@@ -997,6 +1053,7 @@ function handleTap(index) {
       event.virtue,
       event.count,
       sourceArtMarkup,
+      remainingSourceArtMarkup,
     );
     sound.playPour(0.12);
 
@@ -1259,15 +1316,10 @@ elements.settingSound.addEventListener('change', () => {
   setSound(elements.settingSound.checked);
 });
 elements.settingUnlock.addEventListener('change', () => {
-  app.save = updateSettings(app.save, {
-    unlockAll: elements.settingUnlock.checked,
-  });
-  persistSave(app.save);
-  announce(
-    app.save.settings.unlockAll
-      ? 'All blends are unlocked.'
-      : 'Blends now open as you finish them.',
-  );
+  setUnlockAll(elements.settingUnlock.checked);
+});
+elements.levelsUnlock.addEventListener('change', () => {
+  setUnlockAll(elements.levelsUnlock.checked);
 });
 elements.settingBreak.addEventListener('change', () => {
   app.save = updateSettings(app.save, {

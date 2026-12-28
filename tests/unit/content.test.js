@@ -34,7 +34,7 @@ test('the library contains twenty handcrafted blends with a clear curve', () => 
     names.add(level.name);
     assert.ok(level.blurb.length > 0);
     assert.equal(level.capacity, 4);
-    assert.equal(level.par, index + 7, 'par should rise by one pour per blend');
+    assert.equal(level.par, index + 8, 'par should rise by one pour per blend');
     assert.equal(level.difficultyLabel, EXPECTED_LABELS[index]);
     if (index > 0) {
       assert.ok(level.difficulty >= LEVELS[index - 1].difficulty);
@@ -67,10 +67,10 @@ test('the library contains twenty handcrafted blends with a clear curve', () => 
     }
     assert.equal(
       level.bottles.filter((bottle) => bottle.length === 0).length,
-      2,
+      1,
     );
-    assert.equal(level.bottles.length, counts.size + 2);
-    assert.ok(level.bottles.length <= 10, 'shelves stay within ten bottles');
+    assert.equal(level.bottles.length, counts.size + 1);
+    assert.ok(level.bottles.length <= 9, 'shelves stay within nine bottles');
   });
 
   assert.equal(allVirtues.size, VIRTUE_LIST.length);
@@ -111,7 +111,7 @@ test('developer credits and version stay in sync across the app and README', asy
   const packageJson = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
 
   assert.equal(packageJson.author, 'Jian Zheng');
-  assert.equal(packageJson.version, '0.3.0');
+  assert.equal(packageJson.version, '0.4.0');
   assert.equal(packageJson.homepage, 'https://jzheng23.github.io/magic-potion/');
   assert.match(html, /<meta name="author" content="Jian Zheng">/);
   assert.match(html, /By Jian Zheng/);

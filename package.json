@@ -1,6 +1,6 @@
 {
   "name": "magic-potion",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Magic Potion — a quiet twenty-blend pouring puzzle by Jian Zheng, made with DeepSeek.",

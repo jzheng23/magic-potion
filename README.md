@@ -2,7 +2,7 @@
 
 **A quiet twenty-blend pouring puzzle by Jian Zheng.**
 
-Version **0.3.0** · Made with **DeepSeek**
+Version **0.4.0** · Made with **DeepSeek**
 
 [Play in your browser](https://jzheng23.github.io/magic-potion/) · [View source](https://github.com/jzheng23/magic-potion)
 
@@ -12,7 +12,7 @@ Fill a bottle with four drops of one color and watch it glow, chime, and fade aw
 
 ## Highlights
 
-- **20 blends** with shortest solutions from 7 to 26 pours.
+- **20 blends** with one empty bottle and shortest solutions from 8 to 27 pours.
 - **Settling sequence:** glow, four-note chime, airy fade, then a lit legend. Multi-bottle colors show multiple swatches under one shared label.
 - **Gentle features:** tutorial, blend picker, unlock-all, local save, undo, nudge, restart, sound toggle, pause/settings, and optional break reminders.
 - **Plays everywhere:** mouse, touch, and keyboard; responsive from 320 px; reduced-motion support.

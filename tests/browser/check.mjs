@@ -14,6 +14,11 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { startStaticServer } from '../../scripts/static-server.mjs';
+import {
+  createGame,
+  isBottleComplete,
+  tapBottle,
+} from '../../src/engine.js';
 import { LEVELS } from '../../src/levels.js';
 import { SAVE_KEY } from '../../src/save.js';
 import { solveBottles } from '../../src/solver.js';
@@ -23,6 +28,46 @@ import { VIRTUE_LIST } from '../../src/virtues.js';
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const SCREENSHOT_DIR = join(ROOT, 'screenshots');
 const SOLUTION = solveBottles(LEVELS[0].bottles, LEVELS[0].capacity).moves;
+function completionsFor(level, solution) {
+  const completions = [];
+  let game = createGame(level);
+  solution.forEach((move, index) => {
+    const before = game;
+    const selected = tapBottle(game, move.from);
+    assert.equal(selected.event.type, 'select');
+    const poured = tapBottle(selected.state, move.to);
+    assert.equal(poured.event.type, 'pour');
+    game = poured.state;
+    if (
+      isBottleComplete(game.bottles[move.to], level.capacity) &&
+      !isBottleComplete(before.bottles[move.to], level.capacity)
+    ) {
+      completions.push({
+        moveIndex: index + 1,
+        bottle: move.to,
+        virtueId: game.bottles[move.to][0],
+      });
+    }
+  });
+  return completions;
+}
+const FIRST_BLOOM_COMPLETIONS = completionsFor(LEVELS[0], SOLUTION);
+const FIRST_COMPLETION = FIRST_BLOOM_COMPLETIONS[0];
+const FIRST_COMPLETION_VIRTUE = VIRTUE_LIST.find(
+  (virtue) => virtue.id === FIRST_COMPLETION.virtueId,
+);
+const FIRST_BLOOM_BOTTLES = LEVELS[0].bottles.length;
+const FIRST_BLOOM_VISIBLE_AFTER_SETTLE = Array.from(
+  { length: FIRST_BLOOM_BOTTLES },
+  (_, index) => index,
+).filter((index) => index !== FIRST_COMPLETION.bottle);
+const FIRST_BLOOM_FOCUS_AFTER_SETTLE =
+  FIRST_BLOOM_VISIBLE_AFTER_SETTLE.find(
+    (index) => index > FIRST_COMPLETION.bottle,
+  ) ??
+  [...FIRST_BLOOM_VISIBLE_AFTER_SETTLE].reverse().find(
+    (index) => index < FIRST_COMPLETION.bottle,
+  );
 const MULTI_BOTTLE_LEGEND_MARKUP = legendMarkup(
   {
     capacity: 4,
@@ -727,7 +772,7 @@ try {
   assert.equal(await desktop.text('#level-title'), 'First Bloom');
   assert.equal(
     await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'),
-    5,
+    FIRST_BLOOM_BOTTLES,
   );
   assert.equal(
     await desktop.evaluate('document.querySelectorAll("#virtue-legend .legend__item").length'),
@@ -763,7 +808,7 @@ try {
   assert.equal(firstLevelShape.patternedLayers, 0, 'bottle liquid should not carry patterns');
   assert.equal(firstLevelShape.bottlePatterns, 0);
   assert.equal(firstLevelShape.legendMarks, 3, 'legend should keep a mark per virtue');
-  assert.equal(firstLevelShape.rows, 1, 'five bottles should sit on one shelf row');
+  assert.equal(firstLevelShape.rows, 1, 'four bottles should sit on one shelf row');
 
   // Hovering a bottle must not lift it.
   const firstBottle = await desktop.rect('button[data-bottle="0"]');
@@ -805,6 +850,8 @@ try {
     return {
       travelingBottles: layer.querySelectorAll('.pour-bottle').length,
       travelingHasArt: Boolean(traveling?.querySelector('.bottle-art')),
+      fullLayers: traveling?.querySelectorAll('.pour-bottle__art--full .liquid-layer').length ?? 0,
+      remainingLayers: traveling?.querySelectorAll('.pour-bottle__art--remaining .liquid-layer').length ?? 0,
       streams: streams.length,
       paths: paths.length,
       lengths: paths.map((path) => path.getTotalLength()),
@@ -816,6 +863,8 @@ try {
   })()`);
   assert.equal(pourFx.travelingBottles, 1, 'a copy of the source bottle should travel to the target');
   assert.equal(pourFx.travelingHasArt, true);
+  assert.equal(pourFx.fullLayers, 4, 'the traveling bottle starts with the full pre-pour potion');
+  assert.equal(pourFx.remainingLayers, 2, 'its second layer holds only the potion left behind');
   assert.equal(pourFx.streams, 1, 'one vertical pour stream should be on screen');
   assert.equal(pourFx.paths, 3, 'the stream has halo, body and shine layers');
   assert.ok(pourFx.lengths.every((length) => length > 0));
@@ -851,8 +900,36 @@ try {
     'the moved bottle should span the target mouth',
   );
   assert.ok(staging.travelingTop < staging.targetTop, 'the moved bottle should hover above the target');
-  await delay(300);
-  await desktop.screenshot('desktop-pour.png', 0);
+  await desktop.waitFor(
+    `(() => {
+      const traveling = document.querySelector('#pour-layer .pour-bottle');
+      if (!traveling) return false;
+      const full = traveling.querySelector('.pour-bottle__art--full');
+      const remaining = traveling.querySelector('.pour-bottle__art--remaining');
+      return Number(getComputedStyle(full).opacity) <= 0.01 &&
+        Number(getComputedStyle(remaining).opacity) >= 0.99;
+    })()`,
+    { timeout: 1200, label: 'poured liquid to leave the traveling source bottle' },
+  );
+  const drained = await desktop.evaluate(`(() => {
+    const traveling = document.querySelector('#pour-layer .pour-bottle');
+    const full = traveling.querySelector('.pour-bottle__art--full');
+    const remaining = traveling.querySelector('.pour-bottle__art--remaining');
+    return {
+      fullOpacity: Number(getComputedStyle(full).opacity),
+      remainingOpacity: Number(getComputedStyle(remaining).opacity),
+      motionTime: traveling.getAnimations()[0]?.currentTime ?? Infinity,
+      sourceAway: document.querySelector('button[data-bottle="0"]').classList.contains('is-source-away'),
+    };
+  })()`);
+  assert.ok(drained.fullOpacity <= 0.01, 'the poured color should be gone from the traveling source');
+  assert.ok(drained.remainingOpacity >= 0.99, 'the remaining potion should now be visible in it');
+  assert.ok(
+    drained.motionTime < 820,
+    'the source should show only its remaining potion before the bottle starts back',
+  );
+  assert.equal(drained.sourceAway, true, 'the return trip has not started yet');
+  await desktop.screenshot('desktop-pour.png', 40);
 
   await desktop.waitFor(
     'document.querySelectorAll("#pour-layer .pour-bottle").length === 0 && !document.querySelector("button[data-bottle=\\"0\\"]").classList.contains("is-source-away")',
@@ -913,7 +990,7 @@ try {
   assert.equal((await readSave(desktop)).settings.sound, true);
 
   // Play up to the first completed bottle and watch each stage of its send-off.
-  for (let index = 0; index < 4; index += 1) {
+  for (let index = 0; index < FIRST_COMPLETION.moveIndex - 1; index += 1) {
     await playSolutionMove(desktop, SOLUTION[index], index + 1, 'click');
     await waitForTurnToSettle(desktop, SOLUTION[index + 1], index + 1, 'click');
   }
@@ -943,7 +1020,12 @@ try {
     });
   })()`);
   const chimeBefore = await desktop.evaluate('window.__audioProbe');
-  await playSolutionMove(desktop, SOLUTION[4], 5, 'click');
+  await playSolutionMove(
+    desktop,
+    SOLUTION[FIRST_COMPLETION.moveIndex - 1],
+    FIRST_COMPLETION.moveIndex,
+    'click',
+  );
   await desktop.waitFor(
     'document.querySelector(".bottle-slot.is-completing") !== null',
     { timeout: 5000, label: 'completed bottle to begin glowing' },
@@ -959,7 +1041,11 @@ try {
       probe: { ...window.__audioProbe },
     };
   })()`);
-  assert.equal(completing.bottle, '1', 'Courage should be the first completed bottle');
+  assert.equal(
+    completing.bottle,
+    String(FIRST_COMPLETION.bottle),
+    `${FIRST_COMPLETION_VIRTUE.name} should be the first completed bottle`,
+  );
   assert.equal(completing.sparks, 7, 'seven little sparks should drift up from the completed bottle');
   assert.equal(completing.halo, true);
   assert.ok(completing.animations.includes('bottle-celebrate'), 'the bottle should lift in a gentle celebration');
@@ -986,8 +1072,8 @@ try {
   await desktop.screenshot('desktop-completion.png', 120);
   await desktop.waitFor(
     `(() => {
-      const legend = document.querySelector('#virtue-legend [data-virtue="courage"]');
-      return !document.querySelector('button[data-bottle="1"]') &&
+      const legend = document.querySelector('#virtue-legend [data-virtue="${FIRST_COMPLETION.virtueId}"]');
+      return !document.querySelector('button[data-bottle="${FIRST_COMPLETION.bottle}"]') &&
         legend?.dataset.lit === '1' && legend.classList.contains('is-complete');
     })()`,
     { timeout: 6000, label: 'legend to light after the bottle disappears' },
@@ -1000,14 +1086,14 @@ try {
     return captured;
   })()`);
   assert.ok(vanishing, 'the disappearing phase should have been observed');
-  assert.equal(vanishing.bottle, '1');
+  assert.equal(vanishing.bottle, String(FIRST_COMPLETION.bottle));
   assert.ok(vanishing.animations.includes('bottle-vanish'), 'the bottle should fade and float away');
   assert.ok(
     vanishing.probe.bufferSources >= completing.probe.bufferSources + 1,
     'the soft airy vanish sound should play when the bottle fades',
   );
   const afterFirstSettle = await desktop.evaluate(`(() => {
-    const legend = document.querySelector('#virtue-legend [data-virtue="courage"]');
+    const legend = document.querySelector('#virtue-legend [data-virtue="${FIRST_COMPLETION.virtueId}"]');
     return {
       bottles: document.querySelectorAll('button[data-bottle]').length,
       numbers: [...document.querySelectorAll('.bottle-number')].map((number) => number.textContent.trim()),
@@ -1018,22 +1104,33 @@ try {
       message: document.querySelector('#shelf-message').textContent,
     };
   })()`);
-  assert.equal(afterFirstSettle.bottles, 4, 'the completed bottle should be gone from the shelf');
-  assert.deepEqual(afterFirstSettle.numbers, ['1', '2', '3', '4'], 'remaining bottles should be numbered cleanly');
+  assert.equal(afterFirstSettle.bottles, FIRST_BLOOM_BOTTLES - 1, 'the completed bottle should be gone from the shelf');
+  assert.deepEqual(
+    afterFirstSettle.numbers,
+    Array.from({ length: FIRST_BLOOM_BOTTLES - 1 }, (_, index) => String(index + 1)),
+    'remaining bottles should be numbered cleanly',
+  );
   assert.equal(afterFirstSettle.litSwatches, 1, 'only the completed virtue should be lit');
   assert.equal(afterFirstSettle.newSwatch, 1, 'the newly lit swatch should animate');
-  assert.equal(afterFirstSettle.label, 'Courage, settled');
-  assert.equal(afterFirstSettle.focusedBottle, '2', 'focus should move to the next bottle after a settled one disappears');
-  assert.match(afterFirstSettle.message, /Courage is settled\. Its legend is now lit\./);
+  assert.equal(afterFirstSettle.label, `${FIRST_COMPLETION_VIRTUE.name}, settled`);
+  assert.equal(
+    afterFirstSettle.focusedBottle,
+    String(FIRST_BLOOM_FOCUS_AFTER_SETTLE),
+    'focus should move to the next bottle after a settled one disappears',
+  );
+  assert.equal(
+    afterFirstSettle.message,
+    `${FIRST_COMPLETION_VIRTUE.name} is settled. Its legend is now lit.`,
+  );
   await desktop.screenshot('desktop-legend-lit.png', 160);
 
   // Undo returns the settled bottle and dims its legend again.
   await desktop.clickSelector('#undo-btn');
   await desktop.waitFor(
     `(() => {
-      const legend = document.querySelector('#virtue-legend [data-virtue="courage"]');
-      return document.querySelectorAll('button[data-bottle]').length === 5 &&
-        document.querySelector('#move-count').textContent === '4' &&
+      const legend = document.querySelector('#virtue-legend [data-virtue="${FIRST_COMPLETION.virtueId}"]');
+      return document.querySelectorAll('button[data-bottle]').length === ${FIRST_BLOOM_BOTTLES} &&
+        document.querySelector('#move-count').textContent === '${FIRST_COMPLETION.moveIndex - 1}' &&
         document.querySelectorAll('#virtue-legend .is-lit').length === 0 &&
         legend?.dataset.lit === '0';
     })()`,
@@ -1043,27 +1140,41 @@ try {
     bottles: document.querySelectorAll('button[data-bottle]').length,
     numbers: [...document.querySelectorAll('.bottle-number')].map((number) => number.textContent.trim()),
     litSwatches: document.querySelectorAll('#virtue-legend .is-lit').length,
-    courageState: document.querySelector('#virtue-legend [data-virtue="courage"]').getAttribute('aria-label'),
-    settledBottleHasPotion: Boolean(document.querySelector('button[data-bottle="1"] .liquid-layer')),
+    virtueState: document.querySelector('#virtue-legend [data-virtue="${FIRST_COMPLETION.virtueId}"]').getAttribute('aria-label'),
+    settledBottleHasPotion: Boolean(document.querySelector('button[data-bottle="${FIRST_COMPLETION.bottle}"] .liquid-layer')),
   }))()`);
-  assert.equal(afterUndoSettle.bottles, 5);
-  assert.deepEqual(afterUndoSettle.numbers, ['1', '2', '3', '4', '5']);
+  assert.equal(afterUndoSettle.bottles, FIRST_BLOOM_BOTTLES);
+  assert.deepEqual(
+    afterUndoSettle.numbers,
+    Array.from({ length: FIRST_BLOOM_BOTTLES }, (_, index) => String(index + 1)),
+  );
   assert.equal(afterUndoSettle.litSwatches, 0);
-  assert.equal(afterUndoSettle.courageState, 'Courage, not yet settled');
+  assert.equal(
+    afterUndoSettle.virtueState,
+    `${FIRST_COMPLETION_VIRTUE.name}, not yet settled`,
+  );
   assert.equal(afterUndoSettle.settledBottleHasPotion, true, 'undo should restore the bottle with its potion');
 
   // Replay the completion so the rest of the solve starts from the same place.
-  await playSolutionMove(desktop, SOLUTION[4], 5, 'click');
+  await playSolutionMove(
+    desktop,
+    SOLUTION[FIRST_COMPLETION.moveIndex - 1],
+    FIRST_COMPLETION.moveIndex,
+    'click',
+  );
   await desktop.waitFor(
     `(() => {
-      const legend = document.querySelector('#virtue-legend [data-virtue="courage"]');
-      return !document.querySelector('button[data-bottle="1"]') && legend?.dataset.lit === '1';
+      const legend = document.querySelector('#virtue-legend [data-virtue="${FIRST_COMPLETION.virtueId}"]');
+      return !document.querySelector('button[data-bottle="${FIRST_COMPLETION.bottle}"]') && legend?.dataset.lit === '1';
     })()`,
     { timeout: 6000, label: 'replayed completion to settle again' },
   );
-  await solveWithPointer(desktop, 'click', 5);
+  await solveWithPointer(desktop, 'click', FIRST_COMPLETION.moveIndex);
   assert.equal(await desktop.text('#result-title'), 'A quiet triumph.');
-  assert.match(await desktop.text('#result-copy'), /7 pours/);
+  assert.match(
+    await desktop.text('#result-copy'),
+    new RegExp(`${SOLUTION.length} pours`),
+  );
   assert.equal(await desktop.text('#result-primary'), 'Next blend');
   assert.equal(await desktop.text('#result-secondary'), 'Blend again');
   assert.equal(await desktop.text('#result-tertiary'), 'Choose a blend');
@@ -1077,8 +1188,8 @@ try {
     complete: document.querySelectorAll('#virtue-legend .legend__item.is-complete').length,
     states: [...document.querySelectorAll('#virtue-legend .legend__item')].map((item) => item.dataset.lit),
   }))()`);
-  assert.equal(solvedLegend.bottles, 2, 'only the two unused empty bottles should remain');
-  assert.equal(solvedLegend.emptyBottles, 2, 'the bottles left on the shelf should both be empty');
+  assert.equal(solvedLegend.bottles, 1, 'only the one unused empty bottle should remain');
+  assert.equal(solvedLegend.emptyBottles, 1, 'the bottle left on the shelf should be empty');
   assert.equal(solvedLegend.items, 3);
   assert.equal(solvedLegend.lit, 3, 'all three legends should be lit');
   assert.equal(solvedLegend.complete, 3);
@@ -1092,7 +1203,10 @@ try {
     { label: 'next blend opens after a win' },
   );
   assert.equal(await desktop.text('#level-eyebrow'), 'Blend 02 of 20 · Gentle');
-  assert.equal(await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'), 5);
+  assert.equal(
+    await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'),
+    LEVELS[1].bottles.length,
+  );
   assert.equal((await readSave(desktop)).lastLevelId, 2);
   assert.equal(await desktop.text('#move-count'), '0');
   assert.equal(
@@ -1126,6 +1240,8 @@ try {
       lastDisabled: cards[19].disabled,
       progress: document.querySelector('#levels-progress').textContent,
       note: document.querySelector('#levels-note').textContent,
+      unlockChecked: document.querySelector('#levels-unlock').checked,
+      settingUnlockChecked: document.querySelector('#setting-unlock').checked,
       activeIndex: document.activeElement?.dataset?.levelIndex ?? null,
       fits: dialog.getBoundingClientRect().height <= window.innerHeight,
     };
@@ -1140,9 +1256,43 @@ try {
   assert.equal(picker.lastDisabled, true);
   assert.equal(picker.progress, '1 of 20 blends settled.');
   assert.equal(picker.note, 'Finish a blend to open the next one.');
+  assert.equal(picker.unlockChecked, false);
+  assert.equal(picker.settingUnlockChecked, false);
   assert.equal(picker.activeIndex, '1', 'picker should focus the current blend');
   assert.equal(picker.fits, true, 'desktop picker should fit inside the viewport');
   await desktop.screenshot('desktop-levels.png', 150);
+
+  // The picker itself can open all blends, and stays in sync with Pause.
+  await desktop.clickSelector('#levels-unlock');
+  await desktop.waitFor(
+    `document.querySelector('#levels-unlock').checked &&
+      document.querySelector('#setting-unlock').checked &&
+      document.querySelectorAll('.level-card:not(:disabled)').length === 20`,
+    { label: 'picker unlock-all switch raises the gate' },
+  );
+  const pickerUnlocked = await desktop.evaluate(`(() => ({
+    enabled: document.querySelectorAll('.level-card:not(:disabled)').length,
+    note: document.querySelector('#levels-note').textContent,
+    active: document.activeElement?.id ?? null,
+    live: document.querySelector('#live-status').textContent,
+  }))()`);
+  assert.equal(pickerUnlocked.enabled, 20);
+  assert.equal(pickerUnlocked.note, 'Unlock all blends is on. Every path is open.');
+  assert.equal(pickerUnlocked.active, 'levels-unlock', 'the switch should keep focus while the grid refreshes');
+  assert.match(pickerUnlocked.live, /All blends are unlocked/);
+  assert.equal((await readSave(desktop)).settings.unlockAll, true);
+
+  await desktop.clickSelector('#levels-unlock');
+  await desktop.waitFor(
+    `!document.querySelector('#levels-unlock').checked &&
+      !document.querySelector('#setting-unlock').checked &&
+      document.querySelectorAll('.level-card:not(:disabled)').length === 2`,
+    { label: 'picker unlock-all switch closes the gate again' },
+  );
+  assert.equal(await desktop.text('#levels-note'), 'Finish a blend to open the next one.');
+  assert.equal((await readSave(desktop)).settings.unlockAll, false);
+  assert.match(await desktop.text('#live-status'), /Blends now open as you finish them/);
+
   await desktop.clickSelector('#levels-close');
   await desktop.waitFor('!document.querySelector("#levels-dialog").open', {
     label: 'blend picker closed',
@@ -1220,13 +1370,21 @@ try {
     await desktop.text('#levels-note'),
     'Unlock all blends is on. Every path is open.',
   );
+  assert.equal(
+    await desktop.evaluate('document.querySelector("#levels-unlock").checked'),
+    true,
+    'the picker switch should reflect unlock-all enabled in Pause',
+  );
   await desktop.clickSelector('button[data-level-index="19"]');
   await desktop.waitFor(
     'document.querySelector("#level-title").textContent === "Moonlit Gathering"',
     { label: 'final blend opens' },
   );
   assert.equal(await desktop.text('#level-eyebrow'), 'Blend 20 of 20 · Moonlit');
-  assert.equal(await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'), 10);
+  assert.equal(
+    await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'),
+    LEVELS[19].bottles.length,
+  );
   assert.equal(await desktop.evaluate('document.querySelectorAll("#virtue-legend .legend__item").length'), 8);
   assert.equal(
     await desktop.evaluate('document.querySelectorAll("#virtue-legend .is-lit").length'),
@@ -1237,7 +1395,7 @@ try {
     const rows = [...document.querySelectorAll('.shelf-row')].map((row) => row.querySelectorAll('button[data-bottle]').length);
     return { rows, horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth };
   })()`);
-  assert.deepEqual(finalShape.rows, [5, 5], 'ten bottles should form two balanced rows of five');
+  assert.deepEqual(finalShape.rows, [5, 4], 'nine bottles should form two balanced rows');
   assert.equal(finalShape.horizontalOverflow, false);
   assert.equal((await readSave(desktop)).lastLevelId, 20);
   await desktop.screenshot('desktop-final-level.png', 250);
@@ -1402,7 +1560,7 @@ try {
     };
   })()`);
   assert.equal(phoneMetrics.innerWidth, 360);
-  assert.equal(phoneMetrics.rows, 1, 'five bottles fit on one phone row at 360px');
+  assert.equal(phoneMetrics.rows, 1, 'four bottles fit on one phone row at 360px');
   assert.ok(phoneMetrics.buttons.every((button) => button.width >= 44 && button.height >= 44));
   assert.ok(phoneMetrics.topActions.every((button) => button.width >= 44 && button.height >= 44));
   await phone.screenshot('phone-start.png', 200);
@@ -1417,20 +1575,20 @@ try {
     completeLegends: document.querySelectorAll('#virtue-legend .legend__item.is-complete').length,
     labels: [...document.querySelectorAll('#virtue-legend .legend__label')].map((label) => label.textContent),
   }))()`);
-  assert.equal(phoneSolved.bottles, 2, 'two empty bottles should remain after the touch solve');
-  assert.equal(phoneSolved.emptyBottles, 2, 'every completed bottle should disappear, leaving both empties');
+  assert.equal(phoneSolved.bottles, 1, 'one empty bottle should remain after the touch solve');
+  assert.equal(phoneSolved.emptyBottles, 1, 'every completed bottle should disappear, leaving one empty');
   assert.equal(phoneSolved.legendItems, 3);
   assert.equal(phoneSolved.litSwatches, 3, 'all legends should be lit on touch after the send-offs');
   assert.equal(phoneSolved.completeLegends, 3);
   assert.deepEqual(phoneSolved.labels, ['Love', 'Courage', 'Kindness']);
   assert.ok(phoneAudio.contexts >= 1, 'touch play should have an AudioContext');
   assert.ok(
-    phoneAudio.bufferSources >= SOLUTION.length + 3,
+    phoneAudio.bufferSources >= SOLUTION.length + FIRST_BLOOM_COMPLETIONS.length,
     'every touch pour should play the bundled clip and each vanish should play its soft breath',
   );
   assert.ok(
-    phoneAudio.oscillators >= 12,
-    'three completed bottles should each play the four-note completion chime',
+    phoneAudio.oscillators >= FIRST_BLOOM_COMPLETIONS.length * 4,
+    'each completed bottle should play the four-note completion chime',
   );
   assert.equal(await phone.text('#result-title'), 'A quiet triumph.');
   assert.equal(await phone.text('#result-primary'), 'Next blend');
@@ -1467,6 +1625,11 @@ try {
     label: 'phone blend picker open',
   });
   assert.equal(await phone.evaluate('document.querySelectorAll(".level-card:not(:disabled)").length'), 20);
+  assert.equal(
+    await phone.evaluate('document.querySelector("#levels-unlock").checked'),
+    true,
+    'the phone picker switch should mirror unlock-all set in Pause',
+  );
   await phone.screenshot('phone-levels.png', 250);
   await phone.tapSelector('button[data-level-index="19"]');
   await phone.waitFor(
@@ -1480,10 +1643,10 @@ try {
     legendLit: document.querySelectorAll('#virtue-legend .legend__item.is-lit, #virtue-legend .legend__swatch.is-lit').length,
     horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
   }))()`);
-  assert.equal(phoneFinal.buttons, 10);
+  assert.equal(phoneFinal.buttons, LEVELS[19].bottles.length);
   assert.equal(phoneFinal.legend, 8);
   assert.equal(phoneFinal.legendLit, 0);
-  assert.deepEqual(phoneFinal.rows, [5, 5]);
+  assert.deepEqual(phoneFinal.rows, [5, 4]);
   assert.equal(phoneFinal.horizontalOverflow, false);
   await phone.screenshot('phone-final-level.png', 250);
   assertLocalRequests(phone, staticServer.url, 'phone page');
@@ -1520,7 +1683,7 @@ try {
   assert.equal(
     await narrow.evaluate(`new Set([...document.querySelectorAll('button[data-bottle]')].map((button) => button.getBoundingClientRect().top)).size`),
     1,
-    'five bottles fit on one row at 320px',
+    'four bottles fit on one row at 320px',
   );
   const narrowControls = await narrow.evaluate(`(() => ({
     top: [...document.querySelectorAll('.top-btn')].map((button) => { const rect = button.getBoundingClientRect(); return Math.min(rect.width, rect.height); }),
@@ -1536,6 +1699,10 @@ try {
   await narrow.waitFor('document.querySelector("#levels-dialog").open', {
     label: '320 picker open',
   });
+  await narrow.waitFor(
+    `[...document.querySelector('#levels-dialog').getAnimations()].every((animation) => animation.playState === 'finished')`,
+    { timeout: 2000, label: '320 picker opening animation to finish' },
+  );
   const narrowPicker = await narrow.evaluate(`(() => {
     const dialog = document.querySelector('#levels-dialog');
     const rect = dialog.getBoundingClientRect();
@@ -1544,12 +1711,20 @@ try {
       fitsWidth: rect.left >= 0 && rect.right <= window.innerWidth,
       noHorizontalScroll: dialog.scrollWidth <= dialog.clientWidth,
       columns: getComputedStyle(dialog.querySelector('.level-grid')).gridTemplateColumns.split(' ').length,
+      unlockHeight: document.querySelector('#levels-unlock').getBoundingClientRect().height,
+      unlockWidth: document.querySelector('#levels-unlock').getBoundingClientRect().width,
+      unlockChecked: document.querySelector('#levels-unlock').checked,
     };
   })()`);
   assert.equal(narrowPicker.cards, 20);
   assert.equal(narrowPicker.fitsWidth, true);
   assert.equal(narrowPicker.noHorizontalScroll, true);
   assert.equal(narrowPicker.columns, 2, '320px picker should use two readable columns');
+  assert.ok(
+    narrowPicker.unlockHeight >= 44 && narrowPicker.unlockWidth >= 44,
+    `the picker switch has a 44px target at 320px: ${JSON.stringify(narrowPicker)}`,
+  );
+  assert.equal(narrowPicker.unlockChecked, false);
   await narrow.screenshot('phone-320-levels.png', 200);
   await narrow.tapSelector('#levels-close');
   await narrow.waitFor('!document.querySelector("#levels-dialog").open', {
@@ -1581,6 +1756,7 @@ try {
   await narrow.waitFor('document.querySelector("#levels-dialog").open', {
     label: '320 unlocked picker open',
   });
+  assert.equal(await narrow.evaluate('document.querySelector("#levels-unlock").checked'), true);
   await narrow.tapSelector('button[data-level-index="19"]');
   await narrow.waitFor(
     'document.querySelector("#level-title").textContent === "Moonlit Gathering"',
@@ -1592,9 +1768,9 @@ try {
     litSwatches: document.querySelectorAll('#virtue-legend .is-lit').length,
     horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
   }))()`);
-  assert.equal(narrowFinal.buttons, 10);
+  assert.equal(narrowFinal.buttons, LEVELS[19].bottles.length);
   assert.equal(narrowFinal.litSwatches, 0, 'the final blend starts unlit at 320px too');
-  assert.deepEqual(narrowFinal.rows, [5, 5]);
+  assert.deepEqual(narrowFinal.rows, [5, 4]);
   assert.equal(narrowFinal.horizontalOverflow, false);
   await narrow.screenshot('phone-320-final.png', 250);
 
@@ -1661,11 +1837,16 @@ try {
     'the calm page should emulate reduced motion',
   );
 
-  for (let index = 0; index < 4; index += 1) {
+  for (let index = 0; index < FIRST_COMPLETION.moveIndex - 1; index += 1) {
     await playSolutionMove(calm, SOLUTION[index], index + 1, 'click');
     await waitForTurnToSettle(calm, SOLUTION[index + 1], index + 1, 'click');
   }
-  await playSolutionMove(calm, SOLUTION[4], 5, 'click');
+  await playSolutionMove(
+    calm,
+    SOLUTION[FIRST_COMPLETION.moveIndex - 1],
+    FIRST_COMPLETION.moveIndex,
+    'click',
+  );
   await calm.waitFor(
     'document.querySelector(".bottle-slot.is-completing") !== null',
     { timeout: 5000, label: 'reduced-motion completion glow' },
@@ -1711,8 +1892,8 @@ try {
   assert.ok(calmVanish.names.includes('bottle-fade'), 'the bottle should fade without travelling');
   assert.equal(calmVanish.transform, 'none', 'the vanishing bottle should not move or scale');
   await calm.waitFor(
-    `!document.querySelector('button[data-bottle="1"]') &&
-      document.querySelector('#virtue-legend [data-virtue="courage"]')?.dataset.lit === '1'`,
+    `!document.querySelector('button[data-bottle="${FIRST_COMPLETION.bottle}"]') &&
+      document.querySelector('#virtue-legend [data-virtue="${FIRST_COMPLETION.virtueId}"]')?.dataset.lit === '1'`,
     { timeout: 4000, label: 'reduced-motion legend lighting' },
   );
   assertLocalRequests(calm, staticServer.url, 'reduced-motion page');
