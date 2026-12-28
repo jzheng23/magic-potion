@@ -2,9 +2,11 @@ import { LEVELS } from './levels.js';
 import { getVirtue, getVirtueName } from './virtues.js';
 import { createGame, tapBottle, undo, topOf } from './engine.js';
 import { bottleSvg, motifSvg, resultArtSvg } from './art.js';
+import { SoundKit } from './audio.js';
 
 const level = LEVELS[0];
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const sound = new SoundKit();
+const POUR_ANIMATION_MS = 600;
 
 const elements = {
   eyebrow: document.querySelector('#level-eyebrow'),
@@ -154,7 +156,7 @@ function clearResultTimer() {
 
 function scheduleResult(status) {
   clearResultTimer();
-  const delay = reducedMotion.matches ? 0 : 560;
+  const delay = 640;
   app.resultTimer = window.setTimeout(() => {
     app.resultTimer = null;
     if (app.game.status === status && !elements.resultDialog.open) {
@@ -233,6 +235,7 @@ function handleTap(index) {
     app.game = state;
     render();
     animatePour(event.from, event.to, event.virtue, event.count);
+    sound.playPour(event.count);
 
     if (state.status === 'won') {
       setMessage(`Every virtue is settled. ${level.name} is complete.`);
@@ -312,7 +315,6 @@ function runResultAction(action) {
 }
 
 function animatePour(fromIndex, toIndex, virtueId, count) {
-  if (reducedMotion.matches) return;
   const virtue = getVirtue(virtueId);
   if (!virtue) return;
 
@@ -328,69 +330,99 @@ function animatePour(fromIndex, toIndex, virtueId, count) {
 
   const sourceRect = sourceArt.getBoundingClientRect();
   const targetRect = targetArt.getBoundingClientRect();
-  const startX = sourceRect.left + sourceRect.width * 0.5;
-  const startY = sourceRect.top + sourceRect.height * 0.07;
+  const direction =
+    Math.abs(targetRect.left - sourceRect.left) < 2
+      ? 0
+      : targetRect.left > sourceRect.left
+        ? 1
+        : -1;
+
+  // Tilt the source toward its destination for the length of the pour.
+  sourceButton.style.setProperty('--pour-tilt', `${direction * 9}deg`);
+  sourceButton.style.transformOrigin = direction > 0 ? '28% 82%' : '72% 82%';
+  sourceButton.classList.add('is-pouring');
+  targetButton.classList.add('is-receiving');
+  window.setTimeout(() => {
+    sourceButton.classList.remove('is-pouring');
+    targetButton.classList.remove('is-receiving');
+  }, POUR_ANIMATION_MS + 120);
+
+  const dropCount = Math.max(1, Math.min(3, count));
+  const startX =
+    sourceRect.left +
+    sourceRect.width * 0.5 +
+    direction * sourceRect.width * 0.12;
+  const startY = sourceRect.top + sourceRect.height * 0.075;
   const endX = targetRect.left + targetRect.width * 0.5;
   const endY = targetRect.top + targetRect.height * 0.06;
   const dx = endX - startX;
-  const peakY =
-    Math.min(startY, endY) - Math.max(32, sourceRect.height * 0.42);
-  const midX = startX + dx * 0.48;
-  const dropSize = Math.max(8, Math.min(14, sourceRect.width * 0.13));
+  const controlLift = Math.max(
+    42,
+    Math.min(96, Math.abs(dx) * 0.26 + sourceRect.height * 0.14),
+  );
+  const controlX = startX + dx * 0.5;
+  const controlY = Math.min(startY, endY) - controlLift;
+  const pathData = `M ${startX.toFixed(1)} ${startY.toFixed(1)} Q ${controlX.toFixed(1)} ${controlY.toFixed(1)} ${endX.toFixed(1)} ${endY.toFixed(1)}`;
+  const streamWidth =
+    Math.max(5, Math.min(9, sourceRect.width * 0.085)) *
+    (1 + (dropCount - 1) * 0.07);
+  const animationDuration = 560 + (dropCount - 1) * 25;
 
-  sourceButton.classList.add('is-pouring');
-  targetButton.classList.add('is-receiving');
+  // Each pour gets its own small overlay SVG, removed when its animation ends.
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = `<svg class="pour-stream-svg" aria-hidden="true" focusable="false">
+    <g class="pour-stream-ribbon">
+      <path class="pour-stream pour-stream--halo" d="${pathData}" stroke="${virtue.color}" stroke-width="${(streamWidth * 2.3).toFixed(1)}"/>
+      <path class="pour-stream pour-stream--body" d="${pathData}" stroke="${virtue.color}" stroke-width="${streamWidth.toFixed(1)}"/>
+      <path class="pour-stream pour-stream--shine" d="${pathData}" stroke-width="${Math.max(1.3, streamWidth * 0.28).toFixed(1)}"/>
+    </g>
+  </svg>`;
+  const svg = wrapper.firstElementChild;
+  const ribbon = svg?.querySelector('.pour-stream-ribbon');
+  const paths = svg ? [...svg.querySelectorAll('.pour-stream')] : [];
+  if (!svg || !ribbon || paths.length === 0 || typeof ribbon.animate !== 'function') {
+    return;
+  }
+  elements.pourLayer.append(svg);
 
-  for (let index = 0; index < count; index += 1) {
-    const drop = document.createElement('span');
-    drop.className = 'pour-drop';
-    drop.style.width = `${dropSize}px`;
-    drop.style.height = `${dropSize}px`;
-    drop.style.background = `linear-gradient(145deg, ${virtue.color}, ${virtue.deep})`;
-    elements.pourLayer.append(drop);
-
-    if (typeof drop.animate !== 'function') {
-      drop.remove();
-      continue;
+  try {
+    for (const path of paths) {
+      const length = path.getTotalLength();
+      path.style.strokeDasharray = `${length}px`;
+      path.style.strokeDashoffset = `${length}px`;
+      path.animate(
+        [
+          { strokeDashoffset: `${length}px` },
+          { offset: 0.62, strokeDashoffset: '0px' },
+          { strokeDashoffset: '0px' },
+        ],
+        {
+          duration: animationDuration,
+          easing: 'cubic-bezier(0.22, 0.7, 0.3, 1)',
+          fill: 'both',
+        },
+      );
     }
 
-    const animation = drop.animate(
+    const ribbonAnimation = ribbon.animate(
       [
-        {
-          transform: `translate(${startX}px, ${startY}px) translate(-50%, -50%) scale(0.55)`,
-          opacity: 0,
-        },
-        { offset: 0.14, opacity: 1 },
-        {
-          offset: 0.54,
-          transform: `translate(${midX}px, ${peakY}px) translate(-50%, -50%) scale(1.05)`,
-          opacity: 0.96,
-        },
-        {
-          transform: `translate(${endX}px, ${endY}px) translate(-50%, -50%) scale(0.55)`,
-          opacity: 0.25,
-        },
+        { opacity: 0 },
+        { offset: 0.1, opacity: 1 },
+        { offset: 0.8, opacity: 1 },
+        { opacity: 0 },
       ],
       {
-        duration: 390,
-        delay: index * 55,
-        easing: 'cubic-bezier(0.37, 0, 0.63, 1)',
+        duration: animationDuration,
+        easing: 'ease',
         fill: 'both',
       },
     );
-
-    animation.finished
+    ribbonAnimation.finished
       .catch(() => {})
-      .finally(() => drop.remove());
+      .finally(() => svg.remove());
+  } catch {
+    svg.remove();
   }
-
-  window.setTimeout(
-    () => {
-      sourceButton.classList.remove('is-pouring');
-      targetButton.classList.remove('is-receiving');
-    },
-    620 + count * 55,
-  );
 }
 
 elements.shelf.addEventListener('click', (event) => {

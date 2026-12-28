@@ -24,6 +24,45 @@ const SOLUTION = solveBottles(
   LEVELS[0].capacity,
 ).moves;
 
+const AUDIO_PROBE_SCRIPT = `(() => {
+  const Native = window.AudioContext || window.webkitAudioContext;
+  const probe = { available: Boolean(Native), contexts: 0, oscillators: 0, bufferSources: 0, resumes: 0 };
+  window.__audioProbe = probe;
+  if (!Native) return;
+
+  function ProbeAudioContext(...args) {
+    const context = new Native(...args);
+    probe.contexts += 1;
+    return new Proxy(context, {
+      get(target, property) {
+        if (property === 'createOscillator') {
+          return (...oscillatorArgs) => {
+            probe.oscillators += 1;
+            return target.createOscillator(...oscillatorArgs);
+          };
+        }
+        if (property === 'createBufferSource') {
+          return (...sourceArgs) => {
+            probe.bufferSources += 1;
+            return target.createBufferSource(...sourceArgs);
+          };
+        }
+        if (property === 'resume') {
+          return (...resumeArgs) => {
+            probe.resumes += 1;
+            return target.resume(...resumeArgs);
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  }
+  ProbeAudioContext.prototype = Native.prototype;
+  window.AudioContext = ProbeAudioContext;
+  if (window.webkitAudioContext) window.webkitAudioContext = ProbeAudioContext;
+})();`;
+
 if (typeof WebSocket === 'undefined') {
   console.error(
     'The browser check needs Node.js 22 or newer for its built-in WebSocket client.',
@@ -354,7 +393,14 @@ async function waitForDevTools(port, child) {
   throw new Error(`DevTools did not become ready: ${lastError?.message}`);
 }
 
-async function openPage(client, { width, height, deviceScaleFactor = 1, mobile = false, touch = false }) {
+async function openPage(client, {
+  width,
+  height,
+  deviceScaleFactor = 1,
+  mobile = false,
+  touch = false,
+  initScript = null,
+}) {
   const { browserContextId } = await client.send('Target.createBrowserContext');
   const { targetId } = await client.send('Target.createTarget', {
     url: 'about:blank',
@@ -409,6 +455,13 @@ async function openPage(client, { width, height, deviceScaleFactor = 1, mobile =
     client.send('Network.enable', {}, sessionId),
     client.send('Log.enable', {}, sessionId),
   ]);
+  if (initScript) {
+    await client.send(
+      'Page.addScriptToEvaluateOnNewDocument',
+      { source: initScript },
+      sessionId,
+    );
+  }
   await client.send(
     'Emulation.setDeviceMetricsOverride',
     {
@@ -528,7 +581,11 @@ try {
   browser = client;
 
   // ---------- Desktop 1440 x 900: mouse, dialog, undo, fresh restart ----------
-  const desktop = await openPage(client, { width: 1440, height: 900 });
+  const desktop = await openPage(client, {
+    width: 1440,
+    height: 900,
+    initScript: AUDIO_PROBE_SCRIPT,
+  });
   await desktop.navigate(staticServer.url);
   assert.equal(await desktop.text('#level-title'), 'First Bloom');
   assert.equal(
@@ -612,6 +669,31 @@ try {
     'document.querySelector("#move-count").textContent === "1"',
     { label: 'first pour counted' },
   );
+  const pourFx = await desktop.evaluate(`(() => {
+    const stream = document.querySelector('#pour-layer .pour-stream-svg');
+    const paths = stream ? [...stream.querySelectorAll('.pour-stream')] : [];
+    return {
+      streams: document.querySelectorAll('#pour-layer .pour-stream-svg').length,
+      paths: paths.length,
+      lengths: paths.map((path) => path.getTotalLength()),
+      runningAnimations: stream ? stream.getAnimations({ subtree: true }).length : 0,
+      sourceTilting: document.querySelector('button[data-bottle="0"]').classList.contains('is-pouring'),
+      targetGlowing: document.querySelector('button[data-bottle="3"]').classList.contains('is-receiving'),
+      audio: window.__audioProbe,
+    };
+  })()`);
+  assert.ok(pourFx.streams >= 1, 'a visible pour stream should be on screen');
+  assert.equal(pourFx.paths, 3, 'the stream has halo, body and shine layers');
+  assert.ok(pourFx.lengths.every((length) => length > 0), 'stream paths should have length');
+  assert.ok(pourFx.runningAnimations >= 4, 'the stream should be animating');
+  assert.equal(pourFx.sourceTilting, true, 'the source bottle should tilt');
+  assert.equal(pourFx.targetGlowing, true, 'the target bottle should receive the glow');
+  assert.equal(pourFx.audio.available, true, 'Web Audio should be available in Chrome');
+  assert.ok(pourFx.audio.contexts >= 1, 'the first pour should create an AudioContext');
+  assert.ok(pourFx.audio.bufferSources >= 1, 'the pour should schedule the watery noise bed');
+  assert.ok(pourFx.audio.oscillators >= 3, 'the pour should schedule soft glug tones');
+  await desktop.screenshot('desktop-pour.png');
+
   await desktop.clickSelector('button[data-bottle="2"]');
   await desktop.clickSelector('button[data-bottle="3"]');
   await desktop.waitFor(
@@ -672,7 +754,7 @@ try {
   assertLocalRequests(desktop, staticServer.url, 'desktop page');
   assert.deepEqual(desktop.pageErrors, [], 'desktop page has no console errors');
   await desktop.close();
-  console.log('  ✓ desktop 1440×900 — mouse, mismatch handling, undo, solve, result');
+  console.log('  ✓ desktop 1440×900 — mouse, pour stream and sound, undo, solve, result');
 
   // ---------- Phone 360 x 780: real touch input ----------
   const phone = await openPage(client, {
@@ -681,6 +763,7 @@ try {
     deviceScaleFactor: 2,
     mobile: true,
     touch: true,
+    initScript: AUDIO_PROBE_SCRIPT,
   });
   await phone.navigate(staticServer.url);
   assert.equal(await phone.overflowsHorizontally(), false, '360px phone has no horizontal overflow');
@@ -696,6 +779,10 @@ try {
   assert.ok(phoneMetrics.buttons.every((button) => button.width >= 44 && button.height >= 44));
   await phone.screenshot('phone-start.png');
   await solveWithTouch(phone);
+  const phoneAudio = await phone.evaluate('window.__audioProbe');
+  assert.ok(phoneAudio.contexts >= 1, 'touch play should unlock the AudioContext');
+  assert.ok(phoneAudio.bufferSources >= SOLUTION.length, 'every touch pour should be audible');
+  assert.ok(phoneAudio.oscillators >= SOLUTION.length * 2, 'every touch pour should schedule glug tones');
   assert.equal(await phone.text('#result-title'), 'A quiet triumph.');
   assert.match(await phone.text('#result-copy'), /7 pours/);
   await delay(420);
@@ -711,7 +798,7 @@ try {
   assertLocalRequests(phone, staticServer.url, 'phone page');
   assert.deepEqual(phone.pageErrors, [], 'phone page has no console errors');
   await phone.close();
-  console.log('  ✓ phone 360×780 — touch solve, result, blend again');
+  console.log('  ✓ phone 360×780 — touch pour stream and sound, solve, result, blend again');
 
   // ---------- Phone 320px: narrow layout smoke check ----------
   const narrow = await openPage(client, {

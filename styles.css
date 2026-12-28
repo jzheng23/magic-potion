@@ -465,12 +465,12 @@ button {
 
 .bottle-btn.is-pouring {
   z-index: 3;
-  animation: bottle-tilt 0.54s cubic-bezier(0.3, 0.1, 0.2, 1) both;
+  animation: bottle-tilt 0.6s cubic-bezier(0.3, 0.1, 0.2, 1) both;
   transform-origin: 72% 82%;
 }
 
 .bottle-btn.is-receiving .bottle-art {
-  animation: bottle-glow 0.58s ease;
+  animation: bottle-glow 0.64s ease;
 }
 
 .shelf-message {
@@ -689,7 +689,7 @@ dialog.dialog::backdrop {
   flex: 1 1 160px;
 }
 
-/* ---------- Pour droplets ---------- */
+/* ---------- Pour stream ---------- */
 
 .pour-layer {
   position: fixed;
@@ -699,17 +699,37 @@ dialog.dialog::backdrop {
   pointer-events: none;
 }
 
-.pour-drop {
+.pour-stream-svg {
   position: fixed;
-  top: 0;
-  left: 0;
-  border-radius: 55% 55% 50% 50%;
-  box-shadow:
-    0 2px 5px rgba(50, 40, 30, 0.22),
-    inset 0 2px 2px rgba(255, 255, 255, 0.38);
-  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   pointer-events: none;
-  will-change: transform, opacity;
+}
+
+.pour-stream-ribbon {
+  pointer-events: none;
+}
+
+.pour-stream {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pour-stream--halo {
+  opacity: 0.3;
+  filter: blur(2.2px);
+}
+
+.pour-stream--body {
+  opacity: 0.94;
+}
+
+.pour-stream--shine {
+  stroke: #fff;
+  opacity: 0.38;
 }
 
 .noscript-note {
@@ -733,11 +753,11 @@ dialog.dialog::backdrop {
   0% {
     transform: translateY(0) rotate(0deg);
   }
-  34% {
-    transform: translateY(-11px) rotate(-9deg);
+  28% {
+    transform: translateY(-9px) rotate(var(--pour-tilt, -9deg));
   }
   68% {
-    transform: translateY(-8px) rotate(-11deg);
+    transform: translateY(-7px) rotate(var(--pour-tilt, -9deg));
   }
   100% {
     transform: translateY(0) rotate(0deg);
@@ -973,5 +993,14 @@ dialog.dialog::backdrop {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+
+  /* The short pour tilt and receiver glow are direct gameplay feedback. */
+  .bottle-btn.is-pouring {
+    animation-duration: 0.6s !important;
+  }
+
+  .bottle-btn.is-receiving .bottle-art {
+    animation-duration: 0.64s !important;
   }
 }
