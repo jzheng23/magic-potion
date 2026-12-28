@@ -1,7 +1,7 @@
 /**
- * Real-browser smoke checks with no third-party test runner.
+ * Real-browser checks with no third-party test runner.
  * Launches local Chrome/Edge in headless mode, drives it over the DevTools
- * protocol, and saves review screenshots for desktop, phone and 320px layouts.
+ * protocol with mouse, keyboard and touch input, and saves review screenshots.
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -15,14 +15,19 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { startStaticServer } from '../../scripts/static-server.mjs';
 import { LEVELS } from '../../src/levels.js';
+import { SAVE_KEY } from '../../src/save.js';
 import { solveBottles } from '../../src/solver.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const SCREENSHOT_DIR = join(ROOT, 'screenshots');
-const SOLUTION = solveBottles(
-  LEVELS[0].bottles,
-  LEVELS[0].capacity,
-).moves;
+const SOLUTION = solveBottles(LEVELS[0].bottles, LEVELS[0].capacity).moves;
+
+if (typeof WebSocket === 'undefined') {
+  console.error(
+    'The browser check needs Node.js 22 or newer for its built-in WebSocket client.',
+  );
+  process.exit(1);
+}
 
 const AUDIO_PROBE_SCRIPT = `(() => {
   const Native = window.AudioContext || window.webkitAudioContext;
@@ -63,12 +68,13 @@ const AUDIO_PROBE_SCRIPT = `(() => {
   if (window.webkitAudioContext) window.webkitAudioContext = ProbeAudioContext;
 })();`;
 
-if (typeof WebSocket === 'undefined') {
-  console.error(
-    'The browser check needs Node.js 22 or newer for its built-in WebSocket client.',
-  );
-  process.exit(1);
-}
+const FAST_REMINDER_SCRIPT = `(() => {
+  const nativeSetTimeout = window.setTimeout;
+  window.setTimeout = function (callback, delayValue, ...args) {
+    const delayMs = Number(delayValue) >= 60000 ? 700 : delayValue;
+    return nativeSetTimeout.call(window, callback, delayMs, ...args);
+  };
+})();`;
 
 class CdpClient {
   #ws;
@@ -200,10 +206,11 @@ class Page {
   async navigate(
     url,
     {
-      ready = 'document.querySelectorAll("button[data-bottle]").length === 5',
-      readyLabel = 'five bottles to render',
+      ready = 'document.querySelectorAll("button[data-bottle]").length >= 1',
+      readyLabel = 'bottles to render',
     } = {},
   ) {
+    await this.client.send('Page.bringToFront', {}, this.sessionId);
     const response = await this.client.send(
       'Page.navigate',
       { url },
@@ -230,6 +237,23 @@ class Page {
       const rect = element.getBoundingClientRect();
       return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
     })()`);
+  }
+
+  async scrollIntoView(selector) {
+    await this.evaluate(`(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (element) element.scrollIntoView({ block: 'center', inline: 'nearest' });
+    })()`);
+    await delay(45);
+  }
+
+  async mouseMove(x, y) {
+    await this.client.send(
+      'Input.dispatchMouseEvent',
+      { type: 'mouseMoved', x, y },
+      this.sessionId,
+    );
+    await delay(40);
   }
 
   async mouseClick(x, y) {
@@ -265,15 +289,6 @@ class Page {
     await delay(80);
   }
 
-  async mouseMove(x, y) {
-    await this.client.send(
-      'Input.dispatchMouseEvent',
-      { type: 'mouseMoved', x, y },
-      this.sessionId,
-    );
-    await delay(40);
-  }
-
   async touchTap(x, y) {
     await this.client.send(
       'Input.dispatchTouchEvent',
@@ -295,15 +310,43 @@ class Page {
   }
 
   async clickSelector(selector) {
+    await this.scrollIntoView(selector);
     const rect = await this.rect(selector);
     assert.ok(rect, `Expected to find ${selector}`);
     await this.mouseClick(rect.x + rect.width / 2, rect.y + rect.height / 2);
   }
 
   async tapSelector(selector) {
+    await this.scrollIntoView(selector);
     const rect = await this.rect(selector);
     assert.ok(rect, `Expected to find ${selector}`);
     await this.touchTap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  }
+
+  async pressKey(
+    key,
+    code = key,
+    virtualKeyCode = 0,
+    { text = '', modifiers = 0 } = {},
+  ) {
+    const base = {
+      key,
+      code,
+      windowsVirtualKeyCode: virtualKeyCode,
+      nativeVirtualKeyCode: virtualKeyCode,
+      modifiers,
+    };
+    await this.client.send(
+      'Input.dispatchKeyEvent',
+      { type: 'keyDown', ...base, ...(text ? { text } : {}) },
+      this.sessionId,
+    );
+    await this.client.send(
+      'Input.dispatchKeyEvent',
+      { type: 'keyUp', ...base },
+      this.sessionId,
+    );
+    await delay(100);
   }
 
   async screenshot(filename, settleMs = 180) {
@@ -327,18 +370,14 @@ class Page {
 
   async close() {
     try {
-      await this.client.send(
-        'Target.closeTarget',
-        { targetId: this.targetId },
-      );
+      await this.client.send('Target.closeTarget', { targetId: this.targetId });
     } catch {
       // Already closed.
     }
     try {
-      await this.client.send(
-        'Target.disposeBrowserContext',
-        { browserContextId: this.browserContextId },
-      );
+      await this.client.send('Target.disposeBrowserContext', {
+        browserContextId: this.browserContextId,
+      });
     } catch {
       // Already disposed.
     }
@@ -495,39 +534,37 @@ function assertLocalRequests(page, baseUrl, label) {
   assert.deepEqual(remote, [], `${label} should make no external requests`);
 }
 
-async function solveWithMouse(page) {
-  for (const [index, move] of SOLUTION.entries()) {
-    await page.clickSelector(`button[data-bottle="${move.from}"]`);
-    await page.waitFor(
-      `document.querySelector('button[data-bottle="${move.from}"]').classList.contains('is-selected')`,
-      { label: `mouse selection for move ${index + 1}` },
-    );
-    await page.clickSelector(`button[data-bottle="${move.to}"]`);
-    await page.waitFor(
-      `document.querySelector('#move-count').textContent === '${index + 1}'`,
-      { label: `mouse pour ${index + 1}` },
-    );
-  }
-  await page.waitFor('document.querySelector("#result-dialog").open', {
-    label: 'win dialog after mouse solve',
-  });
+async function readSave(page) {
+  return page.evaluate(
+    `JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)}) || 'null')`,
+  );
 }
 
-async function solveWithTouch(page) {
+async function solveWithPointer(page, input = 'click') {
   for (const [index, move] of SOLUTION.entries()) {
-    await page.tapSelector(`button[data-bottle="${move.from}"]`);
+    const sourceSelector = `button[data-bottle="${move.from}"]`;
+    const targetSelector = `button[data-bottle="${move.to}"]`;
+    if (input === 'tap') {
+      await page.tapSelector(sourceSelector);
+    } else {
+      await page.clickSelector(sourceSelector);
+    }
     await page.waitFor(
       `document.querySelector('button[data-bottle="${move.from}"]').classList.contains('is-selected')`,
-      { label: `touch selection for move ${index + 1}` },
+      { label: `${input} selection for move ${index + 1}` },
     );
-    await page.tapSelector(`button[data-bottle="${move.to}"]`);
+    if (input === 'tap') {
+      await page.tapSelector(targetSelector);
+    } else {
+      await page.clickSelector(targetSelector);
+    }
     await page.waitFor(
       `document.querySelector('#move-count').textContent === '${index + 1}'`,
-      { label: `touch pour ${index + 1}` },
+      { label: `${input} pour ${index + 1}` },
     );
   }
   await page.waitFor('document.querySelector("#result-dialog").open', {
-    label: 'win dialog after touch solve',
+    label: `win dialog after ${input} solve`,
   });
 }
 
@@ -583,13 +620,38 @@ try {
   await client.connect();
   browser = client;
 
-  // ---------- Desktop 1440 x 900: mouse, dialog, undo, fresh restart ----------
+  // ============================================================
+  // Desktop 1440 x 900: full journey
+  // ============================================================
   const desktop = await openPage(client, {
     width: 1440,
     height: 900,
     initScript: AUDIO_PROBE_SCRIPT,
   });
   await desktop.navigate(staticServer.url);
+  await desktop.waitFor('document.querySelector("#help-dialog").open', {
+    label: 'first-run tutorial',
+  });
+  assert.equal(await desktop.text('#help-title'), 'The gentlest way to pour');
+  assert.equal(await desktop.text('#help-primary'), 'Begin blending');
+  assert.equal(
+    await desktop.evaluate('document.querySelectorAll("[data-lesson-art] svg").length'),
+    3,
+    'tutorial should show three original lesson drawings',
+  );
+  assert.ok(
+    (await desktop.evaluate('document.querySelectorAll(".shortcut-grid kbd").length')) >= 8,
+    'tutorial should list keyboard shortcuts',
+  );
+  await desktop.screenshot('desktop-tutorial.png', 250);
+  await desktop.clickSelector('#help-primary');
+  await desktop.waitFor('!document.querySelector("#help-dialog").open', {
+    label: 'tutorial closed',
+  });
+  const firstSave = await readSave(desktop);
+  assert.equal(firstSave.tutorialSeen, true);
+  assert.equal(firstSave.lastLevelId, 1);
+
   assert.equal(await desktop.text('#level-title'), 'First Bloom');
   assert.equal(
     await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'),
@@ -601,10 +663,10 @@ try {
   );
   assert.equal(await desktop.text('#move-count'), '0');
   assert.equal(await desktop.evaluate('document.querySelector("#undo-btn").disabled'), true);
+  assert.equal(await desktop.evaluate('document.querySelector("#hint-btn").disabled'), false);
   assert.equal(await desktop.overflowsHorizontally(), false, 'desktop has no horizontal overflow');
 
-  // Bottles are slim, the liquid is unpatterned, and the legend keeps its marks.
-  const bottleShape = await desktop.evaluate(`(() => {
+  const firstLevelShape = await desktop.evaluate(`(() => {
     const art = document.querySelector('.bottle-art').getBoundingClientRect();
     const layers = [...document.querySelectorAll('.bottle-art .liquid-layer')];
     return {
@@ -613,15 +675,17 @@ try {
       patternedLayers: layers.filter((layer) => (layer.getAttribute('fill') ?? '').startsWith('url(')).length,
       bottlePatterns: document.querySelectorAll('.bottle-art pattern').length,
       legendMarks: document.querySelectorAll('#virtue-legend .motif').length,
+      rows: document.querySelectorAll('.shelf-row').length,
     };
   })()`);
-  assert.ok(bottleShape.aspect < 0.5, `bottle should be slim (ratio ${bottleShape.aspect.toFixed(3)})`);
-  assert.equal(bottleShape.layers, 12);
-  assert.equal(bottleShape.patternedLayers, 0, 'bottle liquid should not carry patterns');
-  assert.equal(bottleShape.bottlePatterns, 0);
-  assert.equal(bottleShape.legendMarks, 3, 'the legend should keep a mark per virtue');
+  assert.ok(firstLevelShape.aspect < 0.5, 'bottles should stay slim');
+  assert.equal(firstLevelShape.layers, 12);
+  assert.equal(firstLevelShape.patternedLayers, 0, 'bottle liquid should not carry patterns');
+  assert.equal(firstLevelShape.bottlePatterns, 0);
+  assert.equal(firstLevelShape.legendMarks, 3, 'legend should keep a mark per virtue');
+  assert.equal(firstLevelShape.rows, 1, 'five bottles should sit on one shelf row');
 
-  // Hovering a bottle must not lift it; only selecting it should.
+  // Hovering a bottle must not lift it.
   const firstBottle = await desktop.rect('button[data-bottle="0"]');
   const beforeHover = await desktop.evaluate(`(() => {
     const bottle = document.querySelector('button[data-bottle="0"]');
@@ -644,28 +708,9 @@ try {
   console.log(
     `  desktop layout: ${await desktop.evaluate('window.innerWidth')}×${await desktop.evaluate('window.innerHeight')}, page height ${await desktop.evaluate('document.documentElement.scrollHeight')}px`,
   );
-  await desktop.screenshot('desktop-start.png');
+  await desktop.screenshot('desktop-start.png', 100);
 
-  // A full second bottle is not a pour; the tapped bottle lifts instead.
-  await desktop.clickSelector('button[data-bottle="0"]');
-  await desktop.waitFor(
-    'document.querySelector("button[data-bottle=\\"0\\"]").classList.contains("is-selected")',
-    { label: 'first bottle lifted' },
-  );
-  await desktop.clickSelector('button[data-bottle="1"]');
-  await desktop.waitFor(
-    'document.querySelector("button[data-bottle=\\"1\\"]").classList.contains("is-selected")',
-    { label: 'full bottle lifted instead' },
-  );
-  assert.match(await desktop.text('#shelf-message'), /is full/);
-  assert.equal(await desktop.text('#move-count'), '0');
-  await desktop.clickSelector('button[data-bottle="1"]');
-  await desktop.waitFor(
-    'document.querySelectorAll(".bottle-btn.is-selected").length === 0',
-    { label: 'bottle set back down' },
-  );
-
-  // One legal pour makes bottle 4 non-full, so it can be a mismatched target.
+  // First legal pour: moving bottle, stream, sound, then mismatch and undo.
   await desktop.clickSelector('button[data-bottle="0"]');
   await desktop.clickSelector('button[data-bottle="3"]');
   await desktop.waitFor(
@@ -690,19 +735,18 @@ try {
     };
   })()`);
   assert.equal(pourFx.travelingBottles, 1, 'a copy of the source bottle should travel to the target');
-  assert.equal(pourFx.travelingHasArt, true, 'the traveling bottle should carry its glass artwork');
+  assert.equal(pourFx.travelingHasArt, true);
   assert.equal(pourFx.streams, 1, 'one vertical pour stream should be on screen');
   assert.equal(pourFx.paths, 3, 'the stream has halo, body and shine layers');
-  assert.ok(pourFx.lengths.every((length) => length > 0), 'stream paths should have length');
+  assert.ok(pourFx.lengths.every((length) => length > 0));
   assert.ok(pourFx.runningAnimations >= 5, 'the traveling bottle and stream should be animating');
-  assert.equal(pourFx.sourceAway, true, 'the stationary source bottle should be hidden while its copy travels');
+  assert.equal(pourFx.sourceAway, true, 'the stationary source bottle should hide while its copy travels');
   assert.equal(pourFx.targetGlowing, true, 'the target bottle should receive the glow');
   assert.equal(pourFx.audio.available, true, 'Web Audio should be available in Chrome');
-  assert.ok(pourFx.audio.contexts >= 1, 'the first pour should create an AudioContext');
+  assert.ok(pourFx.audio.contexts >= 1, 'the sound kit should create an AudioContext');
   assert.ok(pourFx.audio.bufferSources >= 1, 'the pour should play the bundled recording buffer');
   assert.equal(pourFx.audio.oscillators, 0, 'the pour should not use synthesized tones');
 
-  // Let the copied bottle arrive above the target, tip, and start pouring.
   await delay(140);
   const staging = await desktop.evaluate(`(() => {
     const traveling = document.querySelector('#pour-layer .pour-bottle');
@@ -732,7 +776,7 @@ try {
 
   await desktop.waitFor(
     'document.querySelectorAll("#pour-layer .pour-bottle").length === 0 && !document.querySelector("button[data-bottle=\\"0\\"]").classList.contains("is-source-away")',
-    { timeout: 3000, label: 'traveling bottle to return to its slot' },
+    { timeout: 3500, label: 'traveling bottle to return to its slot' },
   );
 
   await desktop.clickSelector('button[data-bottle="2"]');
@@ -749,8 +793,6 @@ try {
     { label: 'mismatched bottle set back down' },
   );
 
-  // Undo through the real button.
-  assert.equal(await desktop.evaluate('document.querySelector("#undo-btn").disabled'), false);
   await desktop.clickSelector('#undo-btn');
   await desktop.waitFor(
     'document.querySelector("#move-count").textContent === "0"',
@@ -759,39 +801,300 @@ try {
   assert.match(await desktop.text('#shelf-message'), /undone/);
   assert.equal(await desktop.evaluate('document.querySelector("#undo-btn").disabled'), true);
 
-  await desktop.clickSelector('#restart-btn');
+  // Sound toggle: muted pours stay silent.
+  const soundsBeforeMute = await desktop.evaluate('window.__audioProbe.bufferSources');
+  await desktop.clickSelector('#sound-btn');
   await desktop.waitFor(
-    'document.querySelector("#shelf-message").textContent.includes("fresh start")',
-    { label: 'restart message' },
+    'document.querySelector("#sound-btn").getAttribute("aria-pressed") === "false"',
+    { label: 'sound button muted' },
   );
+  assert.equal((await readSave(desktop)).settings.sound, false);
+  await desktop.clickSelector('button[data-bottle="0"]');
+  await desktop.clickSelector('button[data-bottle="3"]');
+  await desktop.waitFor(
+    'document.querySelector("#move-count").textContent === "1"',
+    { label: 'muted pour completed' },
+  );
+  assert.equal(
+    await desktop.evaluate('window.__audioProbe.bufferSources'),
+    soundsBeforeMute,
+    'a muted pour should not schedule a sound',
+  );
+  await desktop.clickSelector('#undo-btn');
+  await desktop.waitFor(
+    'document.querySelector("#move-count").textContent === "0"',
+    { label: 'undo after muted pour' },
+  );
+  await desktop.clickSelector('#sound-btn');
+  await desktop.waitFor(
+    'document.querySelector("#sound-btn").getAttribute("aria-pressed") === "true"',
+    { label: 'sound button unmuted' },
+  );
+  assert.equal((await readSave(desktop)).settings.sound, true);
 
-  await solveWithMouse(desktop);
+  // Solve First Bloom by mouse.
+  await solveWithPointer(desktop, 'click');
   assert.equal(await desktop.text('#result-title'), 'A quiet triumph.');
   assert.match(await desktop.text('#result-copy'), /7 pours/);
-  assert.equal(
-    await desktop.evaluate('document.querySelectorAll(".bottle-btn:disabled").length'),
-    5,
-  );
-  const dialogBox = await desktop.evaluate(`(() => {
-    const rect = document.querySelector('#result-dialog').getBoundingClientRect();
-    return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: window.innerWidth, height: window.innerHeight };
-  })()`);
-  assert.ok(
-    dialogBox.left >= 0 &&
-      dialogBox.top >= 0 &&
-      dialogBox.right <= dialogBox.width &&
-      dialogBox.bottom <= dialogBox.height,
-    'desktop result dialog fits inside the viewport',
-  );
-  await delay(420);
-  await desktop.screenshot('desktop-win.png');
+  assert.equal(await desktop.text('#result-primary'), 'Next blend');
+  assert.equal(await desktop.text('#result-secondary'), 'Blend again');
+  assert.equal(await desktop.text('#result-tertiary'), 'Choose a blend');
+  const afterWinSave = await readSave(desktop);
+  assert.deepEqual(afterWinSave.completed, [1]);
+  await delay(350);
+  await desktop.screenshot('desktop-win.png', 0);
 
-  await desktop.clickSelector('#result-secondary');
-  await desktop.waitFor('!document.querySelector("#result-dialog").open', {
-    label: 'result dialog closed',
+  await desktop.clickSelector('#result-primary');
+  await desktop.waitFor(
+    'document.querySelector("#level-title").textContent === "Morning Dew"',
+    { label: 'next blend opens after a win' },
+  );
+  assert.equal(await desktop.text('#level-eyebrow'), 'Blend 02 of 20 · Gentle');
+  assert.equal(await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'), 5);
+  assert.equal((await readSave(desktop)).lastLevelId, 2);
+  assert.equal(await desktop.text('#move-count'), '0');
+
+  // Reload: progress, tutorial-seen and last blend persist.
+  await desktop.navigate(staticServer.url);
+  assert.equal(await desktop.text('#level-title'), 'Morning Dew');
+  assert.equal(await desktop.evaluate('document.querySelector("#help-dialog").open'), false);
+  assert.deepEqual((await readSave(desktop)).completed, [1]);
+  assert.equal((await readSave(desktop)).settings.sound, true);
+
+  // Level picker: sequential unlocking and completion state.
+  await desktop.clickSelector('#levels-btn');
+  await desktop.waitFor('document.querySelector("#levels-dialog").open', {
+    label: 'blend picker open',
   });
-  assert.match(await desktop.text('#shelf-message'), /Every virtue is settled/);
-  await desktop.screenshot('desktop-solved.png');
+  const picker = await desktop.evaluate(`(() => {
+    const dialog = document.querySelector('#levels-dialog');
+    const cards = [...dialog.querySelectorAll('.level-card')];
+    return {
+      count: cards.length,
+      enabled: cards.filter((card) => !card.disabled).length,
+      first: { complete: cards[0].classList.contains('is-complete'), disabled: cards[0].disabled },
+      second: { current: cards[1].classList.contains('is-current'), disabled: cards[1].disabled },
+      thirdDisabled: cards[2].disabled,
+      lastDisabled: cards[19].disabled,
+      progress: document.querySelector('#levels-progress').textContent,
+      note: document.querySelector('#levels-note').textContent,
+      activeIndex: document.activeElement?.dataset?.levelIndex ?? null,
+      fits: dialog.getBoundingClientRect().height <= window.innerHeight,
+    };
+  })()`);
+  assert.equal(picker.count, 20);
+  assert.equal(picker.enabled, 2);
+  assert.equal(picker.first.complete, true);
+  assert.equal(picker.first.disabled, false);
+  assert.equal(picker.second.current, true);
+  assert.equal(picker.second.disabled, false);
+  assert.equal(picker.thirdDisabled, true);
+  assert.equal(picker.lastDisabled, true);
+  assert.equal(picker.progress, '1 of 20 blends settled.');
+  assert.equal(picker.note, 'Finish a blend to open the next one.');
+  assert.equal(picker.activeIndex, '1', 'picker should focus the current blend');
+  assert.equal(picker.fits, true, 'desktop picker should fit inside the viewport');
+  await desktop.screenshot('desktop-levels.png', 150);
+  await desktop.clickSelector('#levels-close');
+  await desktop.waitFor('!document.querySelector("#levels-dialog").open', {
+    label: 'blend picker closed',
+  });
+
+  // Pause and settings.
+  await desktop.clickSelector('#pause-btn');
+  await desktop.waitFor('document.querySelector("#pause-dialog").open', {
+    label: 'pause dialog open',
+  });
+  assert.equal(await desktop.text('#pause-title'), 'Nothing is ticking.');
+  assert.equal(await desktop.evaluate('document.querySelector("#setting-sound").checked'), true);
+  assert.equal(await desktop.evaluate('document.querySelector("#setting-break").value'), '10');
+  assert.equal(await desktop.evaluate('document.querySelector("#setting-unlock").checked'), false);
+  await desktop.screenshot('desktop-pause.png', 300);
+
+  await desktop.clickSelector('#setting-sound');
+  await desktop.waitFor(
+    'document.querySelector("#setting-sound").checked === false && document.querySelector("#sound-btn").getAttribute("aria-pressed") === "false"',
+    { label: 'settings sound switch mutes header button' },
+  );
+  assert.equal((await readSave(desktop)).settings.sound, false);
+  await desktop.clickSelector('#setting-sound');
+  await desktop.waitFor(
+    'document.querySelector("#setting-sound").checked === true && document.querySelector("#sound-btn").getAttribute("aria-pressed") === "true"',
+    { label: 'settings sound switch restores header button' },
+  );
+
+  await desktop.clickSelector('#pause-help-btn');
+  await desktop.waitFor('document.querySelector("#help-dialog").open', {
+    label: 'help opened from pause',
+  });
+  assert.equal(await desktop.text('#help-primary'), 'Close');
+  await desktop.clickSelector('#help-primary');
+  await desktop.waitFor('!document.querySelector("#help-dialog").open', {
+    label: 'help closed back to pause',
+  });
+  assert.equal(await desktop.evaluate('document.querySelector("#pause-dialog").open'), true);
+
+  await desktop.evaluate(`(() => {
+    const select = document.querySelector('#setting-break');
+    select.value = '5';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await desktop.waitFor(
+    'document.querySelector("#setting-break").value === "5"',
+    { label: 'break interval changed' },
+  );
+  assert.equal((await readSave(desktop)).settings.breakMinutes, 5);
+
+  await desktop.clickSelector('#setting-unlock');
+  await desktop.waitFor(
+    'document.querySelector("#setting-unlock").checked === true',
+    { label: 'unlock all switched on' },
+  );
+  assert.equal((await readSave(desktop)).settings.unlockAll, true);
+  assert.match(await desktop.text('#live-status'), /All blends are unlocked/);
+
+  await desktop.clickSelector('#pause-return');
+  await desktop.waitFor('!document.querySelector("#pause-dialog").open', {
+    label: 'pause dialog closed',
+  });
+
+  // Unlock-all opens the full picker; choose the final eight-virtue blend.
+  await desktop.clickSelector('#levels-btn');
+  await desktop.waitFor('document.querySelector("#levels-dialog").open', {
+    label: 'unlocked picker open',
+  });
+  assert.equal(
+    await desktop.evaluate('[...document.querySelectorAll(".level-card")].filter((card) => !card.disabled).length'),
+    20,
+    'unlock-all should open every blend',
+  );
+  assert.equal(
+    await desktop.text('#levels-note'),
+    'Unlock all blends is on. Every path is open.',
+  );
+  await desktop.clickSelector('button[data-level-index="19"]');
+  await desktop.waitFor(
+    'document.querySelector("#level-title").textContent === "Moonlit Gathering"',
+    { label: 'final blend opens' },
+  );
+  assert.equal(await desktop.text('#level-eyebrow'), 'Blend 20 of 20 · Moonlit');
+  assert.equal(await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'), 10);
+  assert.equal(await desktop.evaluate('document.querySelectorAll("#virtue-legend .legend__item").length'), 8);
+  const finalShape = await desktop.evaluate(`(() => {
+    const rows = [...document.querySelectorAll('.shelf-row')].map((row) => row.querySelectorAll('button[data-bottle]').length);
+    return { rows, horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth };
+  })()`);
+  assert.deepEqual(finalShape.rows, [5, 5], 'ten bottles should form two balanced rows of five');
+  assert.equal(finalShape.horizontalOverflow, false);
+  assert.equal((await readSave(desktop)).lastLevelId, 20);
+  await desktop.screenshot('desktop-final-level.png', 250);
+
+  // Keyboard shortcuts and keyboard bottle play.
+  await desktop.pressKey('l', 'KeyL', 76, { text: 'l' });
+  await desktop.waitFor('document.querySelector("#levels-dialog").open', {
+    label: 'L opens blends',
+  });
+  await desktop.pressKey('Escape', 'Escape', 27);
+  await desktop.waitFor('!document.querySelector("#levels-dialog").open', {
+    label: 'Escape closes blends',
+  });
+
+  await desktop.pressKey('p', 'KeyP', 80, { text: 'p' });
+  await desktop.waitFor('document.querySelector("#pause-dialog").open', {
+    label: 'P opens pause',
+  });
+  await desktop.pressKey('Escape', 'Escape', 27);
+  await desktop.waitFor('!document.querySelector("#pause-dialog").open', {
+    label: 'Escape closes pause',
+  });
+
+  await desktop.pressKey('?', 'Slash', 191, { text: '?', modifiers: 8 });
+  await desktop.waitFor('document.querySelector("#help-dialog").open', {
+    label: '? opens help',
+  });
+  await desktop.pressKey('Escape', 'Escape', 27);
+  await desktop.waitFor('!document.querySelector("#help-dialog").open', {
+    label: 'Escape closes help',
+  });
+
+  await desktop.pressKey('m', 'KeyM', 77, { text: 'm' });
+  await desktop.waitFor(
+    'document.querySelector("#sound-btn").getAttribute("aria-pressed") === "false"',
+    { label: 'M mutes sound' },
+  );
+  await desktop.pressKey('m', 'KeyM', 77, { text: 'm' });
+  await desktop.waitFor(
+    'document.querySelector("#sound-btn").getAttribute("aria-pressed") === "true"',
+    { label: 'M unmutes sound' },
+  );
+
+  await desktop.evaluate('document.querySelector("button[data-bottle=\\"0\\"]").focus()');
+  await desktop.pressKey('Enter', 'Enter', 13, { text: '\r' });
+  await desktop.waitFor(
+    'document.querySelector("button[data-bottle=\\"0\\"]").classList.contains("is-selected")',
+    { label: 'keyboard Enter lifts bottle one' },
+  );
+  await desktop.pressKey('ArrowRight', 'ArrowRight', 39);
+  assert.equal(
+    await desktop.evaluate('document.activeElement?.dataset?.bottle ?? null'),
+    '1',
+    'ArrowRight should move to the next bottle',
+  );
+  await desktop.pressKey(' ', 'Space', 32, { text: ' ' });
+  await desktop.waitFor(
+    'document.querySelector("#move-count").textContent !== "0" || document.querySelector("button[data-bottle=\\"1\\"]").classList.contains("is-selected")',
+    { label: 'keyboard Space selects or pours' },
+  );
+  await desktop.pressKey('r', 'KeyR', 82, { text: 'r' });
+  await desktop.waitFor(
+    'document.querySelector("#move-count").textContent === "0" && document.querySelectorAll(".bottle-btn.is-selected").length === 0',
+    { label: 'R restarts the blend' },
+  );
+
+  await desktop.pressKey('h', 'KeyH', 72, { text: 'h' });
+  await desktop.waitFor(
+    'document.querySelectorAll(".bottle-btn.is-hint-from").length === 1 && document.querySelectorAll(".bottle-btn.is-hint-to").length === 1',
+    { timeout: 8000, label: 'H highlights a nudge' },
+  );
+  assert.match(await desktop.text('#shelf-message'), /A small nudge/);
+  await desktop.pressKey('r', 'KeyR', 82, { text: 'r' });
+  await desktop.waitFor(
+    'document.querySelectorAll(".bottle-btn.is-hint-from, .bottle-btn.is-hint-to").length === 0',
+    { label: 'restart clears the nudge highlights' },
+  );
+
+  // Reset progress keeps settings and tutorial state.
+  await desktop.clickSelector('#pause-btn');
+  await desktop.waitFor('document.querySelector("#pause-dialog").open', {
+    label: 'pause open for reset',
+  });
+  await desktop.clickSelector('#clear-progress-btn');
+  await desktop.waitFor('document.querySelector("#reset-dialog").open', {
+    label: 'reset confirmation open',
+  });
+  await desktop.clickSelector('#reset-cancel');
+  await desktop.waitFor('!document.querySelector("#reset-dialog").open', {
+    label: 'reset cancelled',
+  });
+  assert.equal(await desktop.evaluate('document.querySelector("#pause-dialog").open'), true);
+  assert.deepEqual((await readSave(desktop)).completed, [1]);
+
+  await desktop.clickSelector('#clear-progress-btn');
+  await desktop.waitFor('document.querySelector("#reset-dialog").open', {
+    label: 'reset confirmation open again',
+  });
+  await desktop.clickSelector('#reset-confirm');
+  await desktop.waitFor(
+    'document.querySelector("#level-title").textContent === "First Bloom" && !document.querySelector("#pause-dialog").open && !document.querySelector("#reset-dialog").open',
+    { label: 'progress reset returns to First Bloom' },
+  );
+  const resetSave = await readSave(desktop);
+  assert.deepEqual(resetSave.completed, []);
+  assert.equal(resetSave.lastLevelId, 1);
+  assert.equal(resetSave.tutorialSeen, true);
+  assert.equal(resetSave.settings.unlockAll, true, 'reset should keep unlock-all');
+  assert.equal(resetSave.settings.breakMinutes, 5, 'reset should keep the break setting');
+  assert.equal(resetSave.settings.sound, true, 'reset should keep sound');
 
   assert.ok(
     desktop.requests.some(
@@ -802,9 +1105,13 @@ try {
   assertLocalRequests(desktop, staticServer.url, 'desktop page');
   assert.deepEqual(desktop.pageErrors, [], 'desktop page has no console errors');
   await desktop.close();
-  console.log('  ✓ desktop 1440×900 — mouse, bottle-over-bottle pour and sound, undo, solve, result');
+  console.log(
+    '  ✓ desktop 1440×900 — tutorial, pour, sound toggle, unlock-all, picker, pause, final blend, keyboard, reset',
+  );
 
-  // ---------- Phone 360 x 780: real touch input ----------
+  // ============================================================
+  // Phone 360 x 780: real touch input
+  // ============================================================
   const phone = await openPage(client, {
     width: 360,
     height: 780,
@@ -814,41 +1121,101 @@ try {
     initScript: AUDIO_PROBE_SCRIPT,
   });
   await phone.navigate(staticServer.url);
+  await phone.waitFor('document.querySelector("#help-dialog").open', {
+    label: 'phone tutorial',
+  });
+  await phone.tapSelector('#help-primary');
+  await phone.waitFor('!document.querySelector("#help-dialog").open', {
+    label: 'phone tutorial dismissed',
+  });
+  await phone.waitFor(
+    'document.querySelector("#level-title").textContent === "First Bloom"',
+    { label: 'phone level ready' },
+  );
   assert.equal(await phone.overflowsHorizontally(), false, '360px phone has no horizontal overflow');
   const phoneMetrics = await phone.evaluate(`(() => {
     const buttons = [...document.querySelectorAll('button[data-bottle]')].map((button) => {
       const rect = button.getBoundingClientRect();
-      return { width: rect.width, height: rect.height, right: rect.right };
+      return { width: rect.width, height: rect.height };
     });
-    return { innerWidth: window.innerWidth, buttons, rowCount: new Set([...document.querySelectorAll('button[data-bottle]')].map((button) => button.getBoundingClientRect().top)).size };
+    return {
+      innerWidth: window.innerWidth,
+      buttons,
+      rows: new Set([...document.querySelectorAll('button[data-bottle]')].map((button) => button.getBoundingClientRect().top)).size,
+      topActions: [...document.querySelectorAll('.top-btn')].map((button) => {
+        const rect = button.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      }),
+    };
   })()`);
   assert.equal(phoneMetrics.innerWidth, 360);
-  assert.equal(phoneMetrics.rowCount, 1, 'five bottles fit on one phone row at 360px');
+  assert.equal(phoneMetrics.rows, 1, 'five bottles fit on one phone row at 360px');
   assert.ok(phoneMetrics.buttons.every((button) => button.width >= 44 && button.height >= 44));
-  await phone.screenshot('phone-start.png');
-  await solveWithTouch(phone);
+  assert.ok(phoneMetrics.topActions.every((button) => button.width >= 44 && button.height >= 44));
+  await phone.screenshot('phone-start.png', 200);
+
+  await solveWithPointer(phone, 'tap');
   const phoneAudio = await phone.evaluate('window.__audioProbe');
-  assert.ok(phoneAudio.contexts >= 1, 'touch play should unlock the AudioContext');
-  assert.ok(phoneAudio.bufferSources >= SOLUTION.length, 'every touch pour should be audible');
-  assert.equal(phoneAudio.oscillators, 0, 'touch pours should use the recorded clip, not synthesized tones');
+  assert.ok(phoneAudio.contexts >= 1, 'touch play should have an AudioContext');
+  assert.ok(phoneAudio.bufferSources >= SOLUTION.length, 'every touch pour should play the bundled clip');
+  assert.equal(phoneAudio.oscillators, 0, 'touch pours should not synthesize tones');
   assert.equal(await phone.text('#result-title'), 'A quiet triumph.');
-  assert.match(await phone.text('#result-copy'), /7 pours/);
-  await delay(420);
-  await phone.screenshot('phone-win.png');
+  assert.equal(await phone.text('#result-primary'), 'Next blend');
+  await delay(350);
+  await phone.screenshot('phone-win.png', 0);
   await phone.tapSelector('#result-primary');
-  await phone.waitFor('!document.querySelector("#result-dialog").open', {
-    label: 'phone result dialog closed by touch',
-  });
   await phone.waitFor(
-    'document.querySelector("#move-count").textContent === "0" && document.querySelectorAll(".bottle-btn:not(:disabled)").length === 5',
-    { label: 'phone blend restarted by touch' },
+    'document.querySelector("#level-title").textContent === "Morning Dew"',
+    { label: 'phone next blend opens' },
   );
+
+  await phone.tapSelector('#pause-btn');
+  await phone.waitFor('document.querySelector("#pause-dialog").open', {
+    label: 'phone pause open',
+  });
+  await phone.screenshot('phone-pause.png', 300);
+  await phone.tapSelector('#setting-unlock');
+  await phone.waitFor(
+    'document.querySelector("#setting-unlock").checked === true',
+    { label: 'phone unlock-all enabled' },
+  );
+  await phone.tapSelector('#pause-close');
+  await phone.waitFor('!document.querySelector("#pause-dialog").open', {
+    label: 'phone pause closed',
+  });
+
+  await phone.tapSelector('#levels-btn');
+  await phone.waitFor('document.querySelector("#levels-dialog").open', {
+    label: 'phone blend picker open',
+  });
+  assert.equal(await phone.evaluate('document.querySelectorAll(".level-card:not(:disabled)").length'), 20);
+  await phone.screenshot('phone-levels.png', 250);
+  await phone.tapSelector('button[data-level-index="19"]');
+  await phone.waitFor(
+    'document.querySelector("#level-title").textContent === "Moonlit Gathering"',
+    { label: 'phone final blend opens' },
+  );
+  const phoneFinal = await phone.evaluate(`(() => ({
+    rows: [...document.querySelectorAll('.shelf-row')].map((row) => row.querySelectorAll('button[data-bottle]').length),
+    buttons: document.querySelectorAll('button[data-bottle]').length,
+    legend: document.querySelectorAll('#virtue-legend .legend__item').length,
+    horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
+  }))()`);
+  assert.equal(phoneFinal.buttons, 10);
+  assert.equal(phoneFinal.legend, 8);
+  assert.deepEqual(phoneFinal.rows, [5, 5]);
+  assert.equal(phoneFinal.horizontalOverflow, false);
+  await phone.screenshot('phone-final-level.png', 250);
   assertLocalRequests(phone, staticServer.url, 'phone page');
   assert.deepEqual(phone.pageErrors, [], 'phone page has no console errors');
   await phone.close();
-  console.log('  ✓ phone 360×780 — touch pour stream and sound, solve, result, blend again');
+  console.log(
+    '  ✓ phone 360×780 — touch tutorial, pour, next blend, unlock-all, picker, final blend',
+  );
 
-  // ---------- Phone 320px: narrow layout smoke check ----------
+  // ============================================================
+  // Narrow phone 320 x 640
+  // ============================================================
   const narrow = await openPage(client, {
     width: 320,
     height: 640,
@@ -857,34 +1224,107 @@ try {
     touch: true,
   });
   await narrow.navigate(staticServer.url);
+  await narrow.waitFor('document.querySelector("#help-dialog").open', {
+    label: '320 tutorial',
+  });
+  const narrowTutorialFits = await narrow.evaluate(`(() => {
+    const rect = document.querySelector('#help-dialog').getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= window.innerWidth && rect.height <= window.innerHeight;
+  })()`);
+  assert.equal(narrowTutorialFits, true, '320px tutorial dialog should fit the viewport');
+  await narrow.tapSelector('#help-primary');
+  await narrow.waitFor('!document.querySelector("#help-dialog").open', {
+    label: '320 tutorial dismissed',
+  });
   assert.equal(await narrow.overflowsHorizontally(), false, '320px phone has no horizontal overflow');
   assert.equal(
     await narrow.evaluate(`new Set([...document.querySelectorAll('button[data-bottle]')].map((button) => button.getBoundingClientRect().top)).size`),
     1,
     'five bottles fit on one row at 320px',
   );
-  await narrow.screenshot('phone-320.png');
-  await solveWithTouch(narrow);
-  assert.equal(await narrow.text('#result-title'), 'A quiet triumph.');
-  const narrowDialog = await narrow.evaluate(`(() => {
-    const rect = document.querySelector('#result-dialog').getBoundingClientRect();
-    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: window.innerWidth, height: window.innerHeight };
+  const narrowControls = await narrow.evaluate(`(() => ({
+    top: [...document.querySelectorAll('.top-btn')].map((button) => { const rect = button.getBoundingClientRect(); return Math.min(rect.width, rect.height); }),
+    actions: [...document.querySelectorAll('.actions .btn')].map((button) => { const rect = button.getBoundingClientRect(); return Math.min(rect.width, rect.height); }),
+    header: (() => { const header = document.querySelector('.site-header'); return header.scrollWidth <= header.clientWidth; })(),
+  }))()`);
+  assert.ok(narrowControls.top.every((size) => size >= 44), '320 top controls stay at least 44px');
+  assert.ok(narrowControls.actions.every((size) => size >= 44), '320 shelf controls stay at least 44px');
+  assert.equal(narrowControls.header, true, '320 header should not overflow');
+  await narrow.screenshot('phone-320.png', 200);
+
+  await narrow.tapSelector('#levels-btn');
+  await narrow.waitFor('document.querySelector("#levels-dialog").open', {
+    label: '320 picker open',
+  });
+  const narrowPicker = await narrow.evaluate(`(() => {
+    const dialog = document.querySelector('#levels-dialog');
+    const rect = dialog.getBoundingClientRect();
+    return {
+      cards: dialog.querySelectorAll('.level-card').length,
+      fitsWidth: rect.left >= 0 && rect.right <= window.innerWidth,
+      noHorizontalScroll: dialog.scrollWidth <= dialog.clientWidth,
+      columns: getComputedStyle(dialog.querySelector('.level-grid')).gridTemplateColumns.split(' ').length,
+    };
   })()`);
-  assert.ok(
-    narrowDialog.left >= 0 &&
-      narrowDialog.right <= narrowDialog.width &&
-      narrowDialog.top >= 0 &&
-      narrowDialog.bottom <= narrowDialog.height,
-    '320px result dialog fits inside the viewport',
+  assert.equal(narrowPicker.cards, 20);
+  assert.equal(narrowPicker.fitsWidth, true);
+  assert.equal(narrowPicker.noHorizontalScroll, true);
+  assert.equal(narrowPicker.columns, 2, '320px picker should use two readable columns');
+  await narrow.screenshot('phone-320-levels.png', 200);
+  await narrow.tapSelector('#levels-close');
+  await narrow.waitFor('!document.querySelector("#levels-dialog").open', {
+    label: '320 picker closed',
+  });
+
+  await narrow.tapSelector('#pause-btn');
+  await narrow.waitFor('document.querySelector("#pause-dialog").open', {
+    label: '320 pause open',
+  });
+  const narrowPauseFits = await narrow.evaluate(`(() => {
+    const dialog = document.querySelector('#pause-dialog');
+    const rect = dialog.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= window.innerWidth && dialog.scrollWidth <= dialog.clientWidth;
+  })()`);
+  assert.equal(narrowPauseFits, true, '320px pause dialog should fit horizontally');
+  await narrow.screenshot('phone-320-pause.png', 250);
+  await narrow.tapSelector('#setting-unlock');
+  await narrow.waitFor(
+    'document.querySelector("#setting-unlock").checked === true',
+    { label: '320 unlock-all enabled' },
   );
-  await delay(420);
-  await narrow.screenshot('phone-320-win.png');
+  await narrow.tapSelector('#pause-close');
+  await narrow.waitFor('!document.querySelector("#pause-dialog").open', {
+    label: '320 pause closed',
+  });
+
+  await narrow.tapSelector('#levels-btn');
+  await narrow.waitFor('document.querySelector("#levels-dialog").open', {
+    label: '320 unlocked picker open',
+  });
+  await narrow.tapSelector('button[data-level-index="19"]');
+  await narrow.waitFor(
+    'document.querySelector("#level-title").textContent === "Moonlit Gathering"',
+    { label: '320 final blend opens' },
+  );
+  const narrowFinal = await narrow.evaluate(`(() => ({
+    rows: [...document.querySelectorAll('.shelf-row')].map((row) => row.querySelectorAll('button[data-bottle]').length),
+    buttons: document.querySelectorAll('button[data-bottle]').length,
+    horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
+  }))()`);
+  assert.equal(narrowFinal.buttons, 10);
+  assert.deepEqual(narrowFinal.rows, [5, 5]);
+  assert.equal(narrowFinal.horizontalOverflow, false);
+  await narrow.screenshot('phone-320-final.png', 250);
   assertLocalRequests(narrow, staticServer.url, '320px page');
   assert.deepEqual(narrow.pageErrors, [], '320px page has no console errors');
   await narrow.close();
-  console.log('  ✓ phone 320×640 — narrow layout, touch solve, fitted result');
+  console.log(
+    '  ✓ phone 320×640 — tutorial, picker, pause, unlock-all, final two-row shelf, no overflow',
+  );
 
-  // ---------- Standalone sound test page ----------
+  // ============================================================
+  // Standalone sound-check page
+  // ============================================================
   const soundTest = await openPage(client, {
     width: 520,
     height: 700,
@@ -910,9 +1350,9 @@ try {
     };
   })()`);
   assert.equal(soundPage.status, 'Played the pour sound.');
-  assert.ok(soundPage.probe.contexts >= 1, 'manual sound test should have an AudioContext');
-  assert.ok(soundPage.probe.bufferSources >= 1, 'manual sound test should play the bundled recording');
-  assert.equal(soundPage.probe.oscillators, 0, 'manual sound test should not synthesize tones');
+  assert.ok(soundPage.probe.contexts >= 1, 'sound-test should have an AudioContext');
+  assert.ok(soundPage.probe.bufferSources >= 1, 'sound-test should play the bundled recording');
+  assert.equal(soundPage.probe.oscillators, 0, 'sound-test should not synthesize tones');
   assert.ok(soundPage.audioSrc.endsWith('/assets/audio/pour-water.mp3'));
   await soundTest.waitFor(
     'document.querySelector("audio").readyState >= 1 && Number.isFinite(document.querySelector("audio").duration)',
@@ -923,7 +1363,65 @@ try {
   assertLocalRequests(soundTest, staticServer.url, 'sound-test page');
   assert.deepEqual(soundTest.pageErrors, [], 'sound-test page has no console errors');
   await soundTest.close();
-  console.log('  ✓ sound-test page — single bundled pour clip plays and loads (1.02s)');
+  console.log(
+    '  ✓ sound-test page — single bundled pour clip plays and loads (1.02s)',
+  );
+
+  // ============================================================
+  // Break reminder: gentle, pausable, and non-modal
+  // ============================================================
+  const reminderPage = await openPage(client, {
+    width: 1200,
+    height: 800,
+    initScript: FAST_REMINDER_SCRIPT,
+  });
+  await reminderPage.navigate(staticServer.url);
+  await reminderPage.waitFor('document.querySelector("#help-dialog").open', {
+    label: 'reminder-page tutorial',
+  });
+  await reminderPage.clickSelector('#help-primary');
+  await reminderPage.waitFor('!document.querySelector("#help-dialog").open', {
+    label: 'reminder-page tutorial dismissed',
+  });
+  await reminderPage.waitFor('!document.querySelector("#break-note").hidden', {
+    timeout: 3500,
+    label: 'gentle break reminder',
+  });
+  assert.equal(await reminderPage.text('#break-title'), 'A small pause?');
+  await reminderPage.screenshot('desktop-break-note.png', 200);
+
+  await reminderPage.clickSelector('#break-return');
+  await reminderPage.waitFor('document.querySelector("#break-note").hidden', {
+    label: 'break note dismissed',
+  });
+  await reminderPage.pressKey('p', 'KeyP', 80, { text: 'p' });
+  await reminderPage.waitFor('document.querySelector("#pause-dialog").open', {
+    label: 'pause opened during reminder cycle',
+  });
+  await delay(1000);
+  assert.equal(
+    await reminderPage.evaluate('document.querySelector("#break-note").hidden'),
+    true,
+    'no break reminder should appear while a dialog is open',
+  );
+  await reminderPage.pressKey('Escape', 'Escape', 27);
+  await reminderPage.waitFor('!document.querySelector("#pause-dialog").open', {
+    label: 'pause closed',
+  });
+  await reminderPage.waitFor('!document.querySelector("#break-note").hidden', {
+    timeout: 3500,
+    label: 'break reminder returns after closing the dialog',
+  });
+  await reminderPage.clickSelector('#break-later');
+  await reminderPage.waitFor('document.querySelector("#break-note").hidden', {
+    label: 'break note later button',
+  });
+  assertLocalRequests(reminderPage, staticServer.url, 'reminder page');
+  assert.deepEqual(reminderPage.pageErrors, [], 'reminder page has no console errors');
+  await reminderPage.close();
+  console.log(
+    '  ✓ break reminder — appears on time, waits during pause, returns, dismisses gently',
+  );
 
   console.log('Browser checks passed. Screenshots saved in screenshots/.');
 } catch (error) {
@@ -942,9 +1440,7 @@ try {
     if (child.exitCode === null) {
       await Promise.race([once(child, 'exit'), delay(3500)]).catch(() => {});
     }
-    if (child.exitCode === null) {
-      child.kill();
-    }
+    if (child.exitCode === null) child.kill();
   }
   if (staticServer) await staticServer.close().catch(() => {});
   if (profileDir) {

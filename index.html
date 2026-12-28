@@ -7,9 +7,9 @@
     <meta name="theme-color" content="#EFE8DA">
     <meta
       name="description"
-      content="Magic Potion is a quiet one-blend demo: lift a bottle, pour a virtue, and let every colour find its own home."
+      content="Magic Potion is a quiet pouring puzzle with twenty handcrafted blends, muted colours, local-only saves, and no clocks or scores."
     >
-    <title>First Bloom · Magic Potion</title>
+    <title>Magic Potion — a quiet blending ritual</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Ccircle cx='24' cy='24' r='23' fill='%23dfe8db'/%3E%3Cpath d='M12 24Q24 28 36 24L34 33Q24 40 14 33Z' fill='%234f6a58'/%3E%3Crect x='10' y='21' width='28' height='5' rx='2.5' fill='%23405b4b'/%3E%3Cpath d='M24 22C23 15 26 11 32 9C32 15 29 19 24 22Z' fill='%23819e87'/%3E%3C/svg%3E"
@@ -17,6 +17,8 @@
     <link rel="stylesheet" href="./styles.css">
   </head>
   <body>
+    <a class="skip-link" href="#play">Skip to the shelf</a>
+
     <svg class="sprite" aria-hidden="true" focusable="false">
       <symbol id="botanical-sprig" viewBox="0 0 240 420">
         <g fill="none" stroke="#7E9985" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -32,47 +34,54 @@
           <circle cx="142" cy="106" r="2.5" fill="#B17D86" stroke="none" opacity=".3"/>
         </g>
       </symbol>
-      <symbol
-        id="icon-undo"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
+
+      <symbol id="icon-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M9.5 7.5 4.5 12l5 4.5"/>
         <path d="M5 12h9.2a5.3 5.3 0 1 1 0 10.6H9.5"/>
       </symbol>
-      <symbol
-        id="icon-restart"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
+      <symbol id="icon-restart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M20 12a8 8 0 1 1-2.35-5.65"/>
         <path d="M20 4v5h-5"/>
       </symbol>
-      <symbol
-        id="icon-close"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
+      <symbol id="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="m6 6 12 12M18 6 6 18"/>
       </symbol>
       <symbol id="icon-spark" viewBox="0 0 24 24">
-        <path
-          d="M12 2.8c.8 5 3.2 7.4 8.2 8.2-5 .8-7.4 3.2-8.2 8.2-.8-5-3.2-7.4-8.2-8.2 5-.8 7.4-3.2 8.2-8.2Z"
-          fill="currentColor"
-        />
+        <path d="M12 2.8c.8 5 3.2 7.4 8.2 8.2-5 .8-7.4 3.2-8.2 8.2-.8-5-3.2-7.4-8.2-8.2 5-.8 7.4-3.2 8.2-8.2Z" fill="currentColor"/>
         <circle cx="19" cy="4.6" r="1.4" fill="currentColor" opacity=".55"/>
+      </symbol>
+      <symbol id="icon-blends" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+        <rect x="4" y="4" width="6.5" height="6.5" rx="2.2"/>
+        <rect x="13.5" y="4" width="6.5" height="6.5" rx="2.2"/>
+        <rect x="4" y="13.5" width="6.5" height="6.5" rx="2.2"/>
+        <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2.2"/>
+      </symbol>
+      <symbol id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z"/>
+        <path d="M15 8.7a4.8 4.8 0 0 1 0 6.6"/>
+        <path d="M17.6 6.2a8.4 8.4 0 0 1 0 11.6"/>
+      </symbol>
+      <symbol id="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z"/>
+        <path d="m15 9.2 5 5.6M20 9.2l-5 5.6"/>
+      </symbol>
+      <symbol id="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <path d="M9 6.5v11M15 6.5v11"/>
+      </symbol>
+      <symbol id="icon-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M9.5 9.2a2.6 2.6 0 1 1 4.3 2c-.9.7-1.8 1.2-1.8 2.6"/>
+        <circle cx="12" cy="17.2" r=".8" fill="currentColor" stroke="none"/>
+      </symbol>
+      <symbol id="icon-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 12h14M13 6l6 6-6 6"/>
+      </symbol>
+      <symbol id="icon-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="5" y="10.5" width="14" height="9.5" rx="3"/>
+        <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>
+      </symbol>
+      <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m5 12.5 4.5 4.5L19 7"/>
       </symbol>
     </svg>
 
@@ -100,13 +109,28 @@
             <span class="brand__tag">a quiet blending ritual</span>
           </span>
         </div>
-        <span class="demo-pill"><span class="demo-pill__dot" aria-hidden="true"></span>One blend · demo</span>
+
+        <nav class="top-actions" aria-label="Game controls">
+          <button class="top-btn" id="levels-btn" type="button" aria-label="Choose a blend" title="Choose a blend (L)">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-blends"/></svg>
+            <span class="top-btn__label">Blends</span>
+          </button>
+          <button class="top-btn" id="sound-btn" type="button" aria-label="Sound on. Turn sound off." aria-pressed="true" title="Sound (M)">
+            <svg class="sound-icon sound-icon--on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-sound-on"/></svg>
+            <svg class="sound-icon sound-icon--off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-sound-off"/></svg>
+            <span class="top-btn__label">Sound</span>
+          </button>
+          <button class="top-btn" id="pause-btn" type="button" aria-label="Pause and settings" title="Pause &amp; settings (P)">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-pause"/></svg>
+            <span class="top-btn__label">Pause</span>
+          </button>
+        </nav>
       </header>
 
-      <main id="play" class="stillroom">
+      <main id="play" class="stillroom" tabindex="-1">
         <section class="intro" aria-labelledby="level-title">
-          <p class="eyebrow" id="level-eyebrow">Blend 01 · Gentle</p>
-          <h1 id="level-title">First Bloom</h1>
+          <p class="eyebrow" id="level-eyebrow">Blend 01 of 20 · Gentle</p>
+          <h1 id="level-title" tabindex="-1">First Bloom</h1>
           <p class="blurb" id="level-blurb">Three virtues, two empty vessels, and all the time you need.</p>
         </section>
 
@@ -140,26 +164,184 @@
           </p>
 
           <div class="actions" aria-label="Shelf controls">
-            <button class="btn" id="undo-btn" type="button" disabled>
+            <button class="btn" id="undo-btn" type="button" title="Undo the last pour (U)" disabled>
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-undo"/></svg>
               Undo
             </button>
-            <button class="btn" id="restart-btn" type="button">
+            <button class="btn" id="hint-btn" type="button" title="A small nudge (H)">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-spark"/></svg>
+              Nudge
+            </button>
+            <button class="btn" id="restart-btn" type="button" title="Restart this blend (R)">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-restart"/></svg>
               Restart
             </button>
           </div>
         </section>
 
-        <p class="quiet-note">No clocks, lives, or scores. Just the next quiet pour.</p>
+        <p class="quiet-note">No clocks, lives, or scores. Your garden saves only on this device.</p>
       </main>
 
       <footer class="site-footer">
-        <span>Magic Potion</span>
+        <button class="footer-link" id="footer-help-btn" type="button">How to play</button>
         <span aria-hidden="true">·</span>
-        <span>a one-blend demo</span>
+        <span>Saved on this device</span>
       </footer>
     </div>
+
+    <dialog class="dialog dialog--help" id="help-dialog" aria-labelledby="help-title" aria-describedby="help-intro">
+      <div class="dialog__inner">
+        <button class="dialog__close" id="help-close" type="button" aria-label="Close help">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg>
+        </button>
+        <p class="eyebrow">A little lesson</p>
+        <h2 id="help-title">The gentlest way to pour</h2>
+        <p class="dialog__copy" id="help-intro">
+          Two taps, one matching top, and four drops in every bottle. That is the whole craft.
+        </p>
+
+        <div class="lessons">
+          <article class="lesson">
+            <div class="lesson__art" data-lesson-art="1"></div>
+            <span class="lesson__number" aria-hidden="true">1</span>
+            <h3>Lift a bottle</h3>
+            <p>Tap or click a bottle with potion in it. Its top drop is ready to travel.</p>
+          </article>
+          <article class="lesson">
+            <div class="lesson__art" data-lesson-art="2"></div>
+            <span class="lesson__number" aria-hidden="true">2</span>
+            <h3>Find its match</h3>
+            <p>Tap a second bottle. It pours only if that bottle is empty, or its top color and mark match.</p>
+          </article>
+          <article class="lesson">
+            <div class="lesson__art" data-lesson-art="3"></div>
+            <span class="lesson__number" aria-hidden="true">3</span>
+            <h3>Let them settle</h3>
+            <p>Each bottle holds four drops. Every occupied bottle should end full of one virtue.</p>
+          </article>
+        </div>
+
+        <div class="shortcut-grid" aria-label="Keyboard shortcuts">
+          <span><kbd>Tab</kbd> / <kbd>←</kbd> <kbd>→</kbd> move</span>
+          <span><kbd>Enter</kbd> / <kbd>Space</kbd> select &amp; pour</span>
+          <span><kbd>U</kbd> undo</span>
+          <span><kbd>H</kbd> nudge</span>
+          <span><kbd>R</kbd> restart</span>
+          <span><kbd>L</kbd> blends</span>
+          <span><kbd>M</kbd> sound</span>
+          <span><kbd>P</kbd> pause</span>
+          <span><kbd>?</kbd> help</span>
+        </div>
+
+        <p class="help-note">
+          No clocks, lives, or scores. Undo, nudge, and restart are always free, and sound can be
+          switched off in Pause &amp; settings.
+        </p>
+
+        <div class="result-actions result-actions--single">
+          <button class="btn btn--primary" id="help-primary" type="button" autofocus>Begin blending</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="dialog dialog--wide" id="levels-dialog" aria-labelledby="levels-title">
+      <div class="dialog__inner dialog__inner--levels">
+        <button class="dialog__close" id="levels-close" type="button" aria-label="Close blend picker">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg>
+        </button>
+        <p class="eyebrow">The garden path</p>
+        <h2 id="levels-title">Choose a blend</h2>
+        <p class="levels-progress" id="levels-progress">0 of 20 blends settled.</p>
+        <div class="progress-track" aria-hidden="true"><span id="levels-progress-fill"></span></div>
+        <div class="level-grid" id="levels-grid"></div>
+        <p class="levels-note" id="levels-note"></p>
+      </div>
+    </dialog>
+
+    <dialog class="dialog dialog--pause" id="pause-dialog" aria-labelledby="pause-title">
+      <div class="dialog__inner dialog__inner--pause">
+        <button class="dialog__close" id="pause-close" type="button" aria-label="Close pause and settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg>
+        </button>
+        <div class="pause-grid">
+          <section class="pause-breath" aria-label="A quiet pause">
+            <p class="eyebrow">A soft pause</p>
+            <h2 id="pause-title">Nothing is ticking.</h2>
+            <div class="breath" aria-hidden="true"><span class="breath__word">breathe</span></div>
+            <p class="dialog__copy">
+              Stay as long as you like. The shelf will wait exactly as you left it.
+            </p>
+            <button class="btn btn--primary pause-return" id="pause-return" type="button" autofocus>
+              Return to the shelf
+            </button>
+          </section>
+
+          <section class="settings" aria-labelledby="settings-title">
+            <h3 id="settings-title">Make yourself comfortable</h3>
+
+            <div class="setting">
+              <div class="setting__copy">
+                <span class="setting__title" id="setting-sound-label">Sound</span>
+                <small>One soft pour, and nothing else.</small>
+              </div>
+              <label class="switch">
+                <input id="setting-sound" type="checkbox" role="switch" aria-labelledby="setting-sound-label">
+                <span class="switch__track" aria-hidden="true"></span>
+              </label>
+            </div>
+
+            <div class="setting setting--select">
+              <div class="setting__copy">
+                <label class="setting__title" for="setting-break">Break reminder</label>
+                <small>A quiet nudge to stretch or look out a window. No countdown, no pressure.</small>
+              </div>
+              <select id="setting-break" class="select">
+                <option value="0">Off</option>
+                <option value="5">Every 5 minutes</option>
+                <option value="10">Every 10 minutes</option>
+                <option value="20">Every 20 minutes</option>
+              </select>
+            </div>
+
+            <div class="setting">
+              <div class="setting__copy">
+                <span class="setting__title" id="setting-unlock-label">Unlock all blends</span>
+                <small>Open every blend. Progress still saves only on this device.</small>
+              </div>
+              <label class="switch">
+                <input id="setting-unlock" type="checkbox" role="switch" aria-labelledby="setting-unlock-label">
+                <span class="switch__track" aria-hidden="true"></span>
+              </label>
+            </div>
+
+            <div class="setting-links">
+              <button class="link-btn" id="pause-help-btn" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-help"/></svg>
+                How to play
+              </button>
+              <button class="link-btn link-btn--quiet" id="clear-progress-btn" type="button">
+                Clear local progress
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="dialog dialog--small" id="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-copy">
+      <div class="dialog__inner dialog__inner--compact">
+        <p class="eyebrow">A fresh page</p>
+        <h2 id="reset-title">Start the garden again?</h2>
+        <p class="dialog__copy" id="reset-copy">
+          This forgets every finished blend and returns you to First Bloom. Your sound, reminder, and
+          unlock-all settings stay as they are.
+        </p>
+        <div class="result-actions">
+          <button class="btn btn--primary" id="reset-cancel" type="button" autofocus>Keep my garden</button>
+          <button class="btn" id="reset-confirm" type="button">Clear progress</button>
+        </div>
+      </div>
+    </dialog>
 
     <dialog class="dialog" id="result-dialog" aria-labelledby="result-title" aria-describedby="result-copy">
       <div class="dialog__inner">
@@ -171,13 +353,33 @@
         <h2 id="result-title"></h2>
         <p class="dialog__copy" id="result-copy"></p>
         <div class="result-actions">
-          <button class="btn btn--primary" id="result-primary" type="button" autofocus></button>
+          <button class="btn btn--primary" id="result-primary" type="button"></button>
           <button class="btn" id="result-secondary" type="button"></button>
+          <button class="btn btn--quiet" id="result-tertiary" type="button"></button>
         </div>
       </div>
     </dialog>
 
+    <aside class="break-note" id="break-note" aria-labelledby="break-title" hidden>
+      <div class="break-note__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" focusable="false"><use href="#icon-spark"/></svg>
+      </div>
+      <div class="break-note__copy">
+        <h2 id="break-title">A small pause?</h2>
+        <p>
+          You’ve been tending the shelf for a little while. Stretch, look out a window, or sip some
+          water. Nothing here is in a hurry.
+        </p>
+      </div>
+      <div class="break-note__actions">
+        <button class="btn btn--primary" id="break-return" type="button">I’m back</button>
+        <button class="btn btn--quiet" id="break-later" type="button">A little later</button>
+      </div>
+    </aside>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
     <div class="pour-layer" id="pour-layer" aria-hidden="true"></div>
+    <div class="sr-only" id="live-status" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <noscript>
       <p class="noscript-note">Magic Potion needs JavaScript to pour its potions. Please enable it and reload.</p>

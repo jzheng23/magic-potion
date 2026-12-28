@@ -7,6 +7,7 @@ import {
   DEFAULT_CAPACITY,
   applyPourToBottles,
   canPourBottles,
+  getLegalMovesFromBottles,
   isSolvedBottles,
 } from './engine.js';
 
@@ -93,4 +94,67 @@ export function solveBottles(
 
 export function solveGame(game, options = {}) {
   return solveBottles(game.bottles, game.capacity, options);
+}
+
+function looksUniform(bottle) {
+  return bottle.length > 0 && bottle.every((virtue) => virtue === bottle[0]);
+}
+
+/**
+ * A gentle fallback for very large searches: choose a legal move that fills a
+ * bottle, joins a matching color, or frees space, without moving a settled
+ * single-virtue bottle for no reason.
+ */
+export function fallbackMove(game) {
+  const moves = getLegalMovesFromBottles(game.bottles, game.capacity);
+  if (moves.length === 0) return null;
+
+  let best = null;
+  let bestScore = -Infinity;
+  for (const move of moves) {
+    const source = game.bottles[move.from];
+    const target = game.bottles[move.to];
+    let score = move.count * 2;
+    if (target.length > 0) score += 10;
+    if (target.length + move.count === game.capacity) score += 6;
+    if (source.length === move.count) score += 3;
+    if (looksUniform(source)) score -= 4;
+    if (target.length === 0) score -= 1;
+    if (score > bestScore) {
+      bestScore = score;
+      best = move;
+    }
+  }
+  return best;
+}
+
+/**
+ * Suggest the next pour, or report that the shelf cannot be solved from here.
+ * If the exhaustive search budget is exceeded, a safe heuristic legal move is
+ * offered instead and `exact` is false.
+ */
+export function findHint(game, { maxStates = 60000 } = {}) {
+  const result = solveGame(game, { maxStates });
+  if (result.solvable) {
+    return {
+      kind: result.moves.length === 0 ? 'settled' : 'move',
+      move: result.moves[0] ?? null,
+      exact: true,
+      complete: true,
+    };
+  }
+  if (result.complete) {
+    return { kind: 'unsolvable', move: null, exact: true, complete: true };
+  }
+
+  const fallback = fallbackMove(game);
+  if (!fallback) {
+    return { kind: 'unsolvable', move: null, exact: false, complete: false };
+  }
+  return {
+    kind: 'move',
+    move: { from: fallback.from, to: fallback.to },
+    exact: false,
+    complete: false,
+  };
 }

@@ -1,9 +1,9 @@
 {
   "name": "magic-potion",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Magic Potion — a quiet, original one-level pour-puzzle demo.",
+  "description": "Magic Potion — a quiet twenty-blend pouring puzzle with local-only saves.",
   "scripts": {
     "start": "node scripts/serve.mjs",
     "serve": "node scripts/serve.mjs",

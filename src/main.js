@@ -1,11 +1,24 @@
 import { LEVELS } from './levels.js';
-import { getVirtue, getVirtueName } from './virtues.js';
+import { VIRTUE_LIST, getVirtue, getVirtueName } from './virtues.js';
 import { createGame, tapBottle, undo, topOf } from './engine.js';
-import { bottleSvg, motifSvg, resultArtSvg } from './art.js';
+import { findHint } from './solver.js';
+import { bottleSvg, motifSvg, resultArtSvg, lessonArtSvg } from './art.js';
 import { SoundKit } from './audio.js';
+import {
+  isLevelAvailable,
+  loadSave,
+  markLevelComplete,
+  markTutorialSeen,
+  persistSave,
+  resetProgress,
+  setLastLevel,
+  updateSettings,
+} from './save.js';
+import { BreakReminder } from './reminder.js';
 
-const level = LEVELS[0];
 const sound = new SoundKit();
+const reminder = new BreakReminder({ onDue: () => showBreakNote() });
+
 const BOTTLE_MOUTH_RATIO = 12 / 204;
 const POUR_MOVE_MS = 220;
 const POUR_STREAM_MS = 600;
@@ -23,7 +36,32 @@ const elements = {
   moveCount: document.querySelector('#move-count'),
   moveWord: document.querySelector('#move-word'),
   undoBtn: document.querySelector('#undo-btn'),
+  hintBtn: document.querySelector('#hint-btn'),
   restartBtn: document.querySelector('#restart-btn'),
+  levelsBtn: document.querySelector('#levels-btn'),
+  soundBtn: document.querySelector('#sound-btn'),
+  pauseBtn: document.querySelector('#pause-btn'),
+  footerHelpBtn: document.querySelector('#footer-help-btn'),
+  helpDialog: document.querySelector('#help-dialog'),
+  helpClose: document.querySelector('#help-close'),
+  helpPrimary: document.querySelector('#help-primary'),
+  levelsDialog: document.querySelector('#levels-dialog'),
+  levelsClose: document.querySelector('#levels-close'),
+  levelsGrid: document.querySelector('#levels-grid'),
+  levelsProgress: document.querySelector('#levels-progress'),
+  levelsProgressFill: document.querySelector('#levels-progress-fill'),
+  levelsNote: document.querySelector('#levels-note'),
+  pauseDialog: document.querySelector('#pause-dialog'),
+  pauseClose: document.querySelector('#pause-close'),
+  pauseReturn: document.querySelector('#pause-return'),
+  pauseHelpBtn: document.querySelector('#pause-help-btn'),
+  clearProgressBtn: document.querySelector('#clear-progress-btn'),
+  settingSound: document.querySelector('#setting-sound'),
+  settingBreak: document.querySelector('#setting-break'),
+  settingUnlock: document.querySelector('#setting-unlock'),
+  resetDialog: document.querySelector('#reset-dialog'),
+  resetCancel: document.querySelector('#reset-cancel'),
+  resetConfirm: document.querySelector('#reset-confirm'),
   resultDialog: document.querySelector('#result-dialog'),
   resultArt: document.querySelector('#result-art'),
   resultEyebrow: document.querySelector('#result-eyebrow'),
@@ -31,18 +69,31 @@ const elements = {
   resultCopy: document.querySelector('#result-copy'),
   resultPrimary: document.querySelector('#result-primary'),
   resultSecondary: document.querySelector('#result-secondary'),
+  resultTertiary: document.querySelector('#result-tertiary'),
   resultClose: document.querySelector('#result-close'),
+  breakNote: document.querySelector('#break-note'),
+  breakReturn: document.querySelector('#break-return'),
+  breakLater: document.querySelector('#break-later'),
+  toast: document.querySelector('#toast'),
   pourLayer: document.querySelector('#pour-layer'),
+  liveStatus: document.querySelector('#live-status'),
 };
 
 const app = {
-  level,
-  game: createGame(level),
+  save: loadSave(undefined, LEVELS),
+  levelIndex: 0,
+  level: LEVELS[0],
+  game: null,
+  hint: null,
   resultTimer: null,
+  helpWasFirstRun: false,
+  toastTimer: null,
 };
 
-function blendNumber(id) {
-  return String(id).padStart(2, '0');
+/* ---------- Small helpers ---------- */
+
+function padTwo(value) {
+  return String(value).padStart(2, '0');
 }
 
 function bottleName(index) {
@@ -61,31 +112,50 @@ function escapeAttribute(value) {
     .replaceAll('>', '&gt;');
 }
 
-function virtuesInLevel() {
-  const seen = new Set();
-  const ids = [];
-  for (const virtueId of level.bottles.flat()) {
-    if (!seen.has(virtueId) && getVirtue(virtueId)) {
-      seen.add(virtueId);
-      ids.push(virtueId);
-    }
-  }
-  return ids;
+function levelVirtueIds(level) {
+  const present = new Set(level.bottles.flat());
+  return VIRTUE_LIST.filter((virtue) => present.has(virtue.id)).map(
+    (virtue) => virtue.id,
+  );
+}
+
+function rowsFor(bottleCount) {
+  if (bottleCount <= 5) return [bottleCount];
+  const firstRow = Math.ceil(bottleCount / 2);
+  return [firstRow, bottleCount - firstRow];
 }
 
 function setMessage(text) {
   elements.message.textContent = text;
 }
 
+function announce(text) {
+  elements.liveStatus.textContent = text;
+}
+
+function showToast(text) {
+  if (app.toastTimer !== null) window.clearTimeout(app.toastTimer);
+  elements.toast.textContent = text;
+  elements.toast.hidden = false;
+  app.toastTimer = window.setTimeout(() => {
+    elements.toast.hidden = true;
+    app.toastTimer = null;
+  }, 3200);
+}
+
+/* ---------- Intro, legend and lesson art ---------- */
+
 function renderIntro() {
-  elements.eyebrow.textContent = `Blend ${blendNumber(level.id)} · ${level.difficultyLabel}`;
-  elements.title.textContent = level.name;
-  elements.blurb.textContent = level.blurb;
-  document.title = `${level.name} · Magic Potion`;
+  elements.eyebrow.textContent = `Blend ${padTwo(app.level.id)} of ${LEVELS.length} · ${app.level.difficultyLabel}`;
+  elements.title.textContent = app.level.name;
+  elements.blurb.textContent = app.level.blurb;
+  document.title = `${app.level.name} · Magic Potion`;
 }
 
 function renderLegend() {
-  elements.legend.innerHTML = virtuesInLevel()
+  const ids = levelVirtueIds(app.level);
+  elements.legend.classList.toggle('legend--dense', ids.length >= 7);
+  elements.legend.innerHTML = ids
     .map((virtueId) => {
       const virtue = getVirtue(virtueId);
       return `<span class="legend__item" role="listitem">
@@ -95,6 +165,14 @@ function renderLegend() {
     })
     .join('');
 }
+
+function renderLessonArt() {
+  for (const holder of document.querySelectorAll('[data-lesson-art]')) {
+    holder.innerHTML = lessonArtSvg(Number(holder.dataset.lessonArt));
+  }
+}
+
+/* ---------- The river of bottles ---------- */
 
 function bottleLabel(layers, index, selected) {
   const position = `Bottle ${index + 1}${selected ? ', lifted' : ''}`;
@@ -110,20 +188,28 @@ function renderBottles(focusIndex) {
       : null;
   const desiredFocus = Number.isInteger(focusIndex) ? focusIndex : activeIndex;
   const locked = app.game.status !== 'playing';
+  const rowSizes = rowsFor(app.game.bottles.length);
+  const rows = [];
+  let index = 0;
 
-  elements.shelf.innerHTML = app.game.bottles
-    .map((layers, index) => {
+  for (const rowSize of rowSizes) {
+    const slots = [];
+    for (let slot = 0; slot < rowSize; slot += 1) {
+      const layers = app.game.bottles[index];
       const selected = app.game.selected === index;
       const label = escapeAttribute(bottleLabel(layers, index, selected));
-      const pressed = selected ? 'true' : 'false';
-      const classes = selected ? 'bottle-btn is-selected' : 'bottle-btn';
-      return `<div class="bottle-slot">
+      const classes = ['bottle-btn'];
+      if (selected) classes.push('is-selected');
+      if (app.hint?.from === index) classes.push('is-hint-from');
+      if (app.hint?.to === index) classes.push('is-hint-to');
+
+      slots.push(`<div class="bottle-slot">
         <button
           type="button"
-          class="${classes}"
+          class="${classes.join(' ')}"
           data-bottle="${index}"
           aria-label="${label}"
-          aria-pressed="${pressed}"
+          aria-pressed="${selected ? 'true' : 'false'}"
           ${locked ? 'disabled' : ''}
         >
           ${bottleSvg({
@@ -133,9 +219,13 @@ function renderBottles(focusIndex) {
           })}
         </button>
         <span class="bottle-number" aria-hidden="true">${index + 1}</span>
-      </div>`;
-    })
-    .join('');
+      </div>`);
+      index += 1;
+    }
+    rows.push(`<div class="shelf-row">${slots.join('')}</div>`);
+  }
+
+  elements.shelf.innerHTML = rows.join('');
 
   if (Number.isInteger(desiredFocus)) {
     const next = elements.shelf.querySelector(
@@ -148,9 +238,215 @@ function renderBottles(focusIndex) {
 function render() {
   renderBottles();
   elements.undoBtn.disabled = app.game.history.length === 0;
+  elements.hintBtn.disabled = app.game.status !== 'playing';
   elements.moveCount.textContent = String(app.game.moves);
   elements.moveWord.textContent = app.game.moves === 1 ? 'pour' : 'pours';
 }
+
+function focusFirstBottle() {
+  const firstBottle = elements.shelf.querySelector('.bottle-btn:not(:disabled)');
+  if (firstBottle) firstBottle.focus({ preventScroll: true });
+}
+
+/* ---------- Dialogs and the gentle pause ---------- */
+
+function showDialog(dialog) {
+  if (!dialog.open) dialog.showModal();
+  refreshReminder();
+}
+
+function refreshReminder() {
+  const minutes = app.save.settings.breakMinutes;
+  const dialogOpen = Boolean(document.querySelector('dialog[open]'));
+  const shouldRun =
+    minutes > 0 &&
+    !document.hidden &&
+    !dialogOpen &&
+    elements.breakNote.hidden;
+  reminder.minutes = minutes;
+  reminder.setActive(shouldRun);
+}
+
+function showBreakNote() {
+  if (!elements.breakNote.hidden) return;
+  elements.breakNote.hidden = false;
+  announce(
+    'A small pause? You’ve been tending the shelf for a little while. Stretch, look out a window, or sip some water.',
+  );
+}
+
+function dismissBreakNote(message) {
+  elements.breakNote.hidden = true;
+  setMessage(message);
+  refreshReminder();
+}
+
+function openHelp({ firstRun = false } = {}) {
+  app.helpWasFirstRun = firstRun;
+  elements.helpPrimary.textContent = firstRun ? 'Begin blending' : 'Close';
+  clearResultTimer();
+  showDialog(elements.helpDialog);
+  window.requestAnimationFrame(() => {
+    elements.helpPrimary.focus({ preventScroll: true });
+  });
+}
+
+function renderLevelsDialog() {
+  const completedCount = LEVELS.filter((level) =>
+    app.save.completed.includes(level.id),
+  ).length;
+  elements.levelsProgress.textContent = `${completedCount} of ${LEVELS.length} blends settled.`;
+  elements.levelsProgressFill.style.width = `${(completedCount / LEVELS.length) * 100}%`;
+  elements.levelsNote.textContent = app.save.settings.unlockAll
+    ? 'Unlock all blends is on. Every path is open.'
+    : 'Finish a blend to open the next one.';
+
+  elements.levelsGrid.innerHTML = LEVELS.map((level, index) => {
+    const completed = app.save.completed.includes(level.id);
+    const available =
+      isLevelAvailable(app.save, index, LEVELS) || index === app.levelIndex;
+    const current = index === app.levelIndex;
+    const virtueCount = levelVirtueIds(level).length;
+    const state = completed
+      ? 'Complete'
+      : !available
+        ? 'Resting'
+        : current
+          ? 'Open now'
+          : 'Ready';
+    const stateSpoken = completed
+      ? 'complete'
+      : !available
+        ? 'locked'
+        : current
+          ? 'currently open'
+          : 'ready';
+    const mark = completed
+      ? 'check'
+      : !available
+        ? 'lock'
+        : current
+          ? 'spark'
+          : null;
+    const classes = ['level-card'];
+    if (completed) classes.push('is-complete');
+    if (current) classes.push('is-current');
+    if (!available) classes.push('is-locked');
+    const aria = `${level.id}. ${level.name}. ${level.difficultyLabel}. ${virtueCount} virtues. ${stateSpoken}.`;
+
+    return `<button
+      type="button"
+      class="${classes.join(' ')}"
+      data-level-index="${index}"
+      aria-label="${escapeAttribute(aria)}"
+      ${current ? 'aria-current="true"' : ''}
+      ${available ? '' : 'disabled'}
+    >
+      <span class="level-card__top">
+        <span class="level-card__number">${padTwo(level.id)}</span>
+        ${mark ? `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-${mark}"/></svg>` : ''}
+      </span>
+      <span class="level-card__name">${escapeAttribute(level.name)}</span>
+      <span class="level-card__meta">${level.difficultyLabel} · ${virtueCount} virtues</span>
+      <span class="level-card__state">${state}</span>
+    </button>`;
+  }).join('');
+}
+
+function openLevels() {
+  clearResultTimer();
+  renderLevelsDialog();
+  showDialog(elements.levelsDialog);
+  window.requestAnimationFrame(() => {
+    const current = elements.levelsGrid.querySelector(
+      '.level-card.is-current:not(:disabled)',
+    );
+    const firstOpen = elements.levelsGrid.querySelector(
+      '.level-card:not(:disabled)',
+    );
+    const target = current ?? firstOpen ?? elements.levelsClose;
+    target.focus({ preventScroll: true });
+  });
+}
+
+function syncSettingsUi() {
+  elements.settingSound.checked = app.save.settings.sound;
+  elements.settingBreak.value = String(app.save.settings.breakMinutes);
+  elements.settingUnlock.checked = app.save.settings.unlockAll;
+}
+
+function syncSoundUi() {
+  const on = app.save.settings.sound;
+  sound.setEnabled(on);
+  elements.settingSound.checked = on;
+  elements.soundBtn.classList.toggle('is-muted', !on);
+  elements.soundBtn.setAttribute('aria-pressed', String(on));
+  elements.soundBtn.setAttribute(
+    'aria-label',
+    on ? 'Sound on. Turn sound off.' : 'Sound off. Turn sound on.',
+  );
+  elements.soundBtn.title = on ? 'Sound on (M)' : 'Sound off (M)';
+}
+
+function setSound(enabled) {
+  app.save = updateSettings(app.save, { sound: Boolean(enabled) });
+  persistSave(app.save);
+  syncSoundUi();
+}
+
+function toggleSound() {
+  setSound(!app.save.settings.sound);
+}
+
+function openPause() {
+  clearResultTimer();
+  syncSettingsUi();
+  showDialog(elements.pauseDialog);
+}
+
+/* ---------- Level progress ---------- */
+
+function resolveInitialLevelIndex() {
+  const savedIndex = LEVELS.findIndex(
+    (level) => level.id === app.save.lastLevelId,
+  );
+  if (savedIndex >= 0 && isLevelAvailable(app.save, savedIndex, LEVELS)) {
+    return savedIndex;
+  }
+
+  let furthestAvailable = 0;
+  for (let index = 0; index < LEVELS.length; index += 1) {
+    if (isLevelAvailable(app.save, index, LEVELS)) furthestAvailable = index;
+  }
+  return furthestAvailable;
+}
+
+function startLevel(index, { focus = 'none' } = {}) {
+  if (index < 0 || index >= LEVELS.length) return;
+  clearResultTimer();
+  clearPourEffects();
+  app.hint = null;
+  app.levelIndex = index;
+  app.level = LEVELS[index];
+  app.game = createGame(app.level);
+  app.save = setLastLevel(app.save, app.level.id);
+  persistSave(app.save);
+
+  renderIntro();
+  renderLegend();
+  render();
+  setMessage('Choose a bottle to lift.');
+
+  if (focus === 'title') {
+    window.requestAnimationFrame(() => {
+      elements.title.focus({ preventScroll: true });
+    });
+  } else if (focus === 'bottle') {
+    window.requestAnimationFrame(focusFirstBottle);
+  }
+}
+
+/* ---------- Results ---------- */
 
 function clearResultTimer() {
   if (app.resultTimer !== null) {
@@ -161,169 +457,90 @@ function clearResultTimer() {
 
 function scheduleResult(status) {
   clearResultTimer();
-  const delay = RESULT_DELAY_MS;
   app.resultTimer = window.setTimeout(() => {
     app.resultTimer = null;
-    if (app.game.status === status && !elements.resultDialog.open) {
+    if (
+      app.game.status === status &&
+      !document.querySelector('dialog[open]')
+    ) {
       openResult(status);
     }
-  }, delay);
+  }, RESULT_DELAY_MS);
 }
 
-function setResultButton(button, label, action) {
+function setResultButton(button, label, action, hidden = false) {
   button.textContent = label;
   button.dataset.action = action;
+  button.hidden = hidden;
 }
 
 function openResult(status) {
   const won = status === 'won';
-  elements.resultArt.innerHTML = resultArtSvg(won ? 'won' : 'stuck', level);
+  const isLastLevel = app.levelIndex === LEVELS.length - 1;
+  const hasNext =
+    won &&
+    !isLastLevel &&
+    isLevelAvailable(app.save, app.levelIndex + 1, LEVELS);
+
+  elements.resultArt.innerHTML = resultArtSvg(won ? 'won' : 'stuck', app.level);
   elements.resultEyebrow.textContent = won
-    ? `Blend ${blendNumber(level.id)} complete`
+    ? `Blend ${padTwo(app.level.id)} complete`
     : 'The shelf has gone quiet';
   elements.resultTitle.textContent = won
-    ? 'A quiet triumph.'
+    ? isLastLevel
+      ? 'The whole garden settles.'
+      : 'A quiet triumph.'
     : 'No more pours fit.';
-  elements.resultCopy.textContent = won
-    ? `Every virtue found its own bottle in ${app.game.moves} ${
-        app.game.moves === 1 ? 'pour' : 'pours'
-      }. ${level.name} is settled.`
-    : 'Nothing is lost. Step back one pour, or begin this blend again.';
 
   if (won) {
-    setResultButton(elements.resultPrimary, 'Blend again', 'restart');
-    setResultButton(elements.resultSecondary, 'Admire the shelf', 'close');
+    elements.resultCopy.textContent = isLastLevel
+      ? `Every virtue found its own bottle in ${app.game.moves} ${
+          app.game.moves === 1 ? 'pour' : 'pours'
+        }. The whole garden is settled.`
+      : `Every virtue found its own bottle in ${app.game.moves} ${
+          app.game.moves === 1 ? 'pour' : 'pours'
+        }. ${app.level.name} is settled.`;
+  } else {
+    elements.resultCopy.textContent =
+      'Nothing is lost. Step back one pour, or begin this blend again.';
+  }
+
+  if (won && hasNext) {
+    setResultButton(elements.resultPrimary, 'Next blend', 'next');
+    setResultButton(elements.resultSecondary, 'Blend again', 'restart');
+    setResultButton(elements.resultTertiary, 'Choose a blend', 'levels');
+  } else if (won) {
+    setResultButton(elements.resultPrimary, 'Admire the garden', 'close');
+    setResultButton(elements.resultSecondary, 'Blend again', 'restart');
+    setResultButton(elements.resultTertiary, 'Choose a blend', 'levels');
   } else if (app.game.history.length > 0) {
     setResultButton(elements.resultPrimary, 'Undo last pour', 'undo');
-    setResultButton(elements.resultSecondary, 'Blend again', 'restart');
+    setResultButton(elements.resultSecondary, 'Start again', 'restart');
+    setResultButton(elements.resultTertiary, 'Choose a blend', 'levels');
   } else {
-    setResultButton(elements.resultPrimary, 'Blend again', 'restart');
-    setResultButton(elements.resultSecondary, 'Back to the shelf', 'close');
+    setResultButton(elements.resultPrimary, 'Start again', 'restart');
+    setResultButton(elements.resultSecondary, 'Choose a blend', 'levels');
+    setResultButton(elements.resultTertiary, '', '', true);
   }
 
-  if (!elements.resultDialog.open) {
-    elements.resultDialog.showModal();
-    window.requestAnimationFrame(() => {
-      elements.resultPrimary.focus({ preventScroll: true });
-    });
-  }
-}
-
-function invalidMessage(event, previous) {
-  if (event.reason === 'target-full') {
-    return event.targetSelected
-      ? `${bottleName(event.to)} is full. It's lifted instead — choose where to pour.`
-      : `${bottleName(event.to)} is full. Try a different bottle.`;
-  }
-  if (event.reason === 'color-mismatch') {
-    const sourceVirtue = topOf(previous.bottles[event.from]);
-    return `${getVirtueName(sourceVirtue)} doesn't match ${getVirtueName(
-      event.targetTop,
-    )}. ${bottleName(event.to)} is lifted instead.`;
-  }
-  return "That pour doesn't work. Try another bottle.";
-}
-
-function clearPourEffects() {
-  for (const button of elements.shelf.querySelectorAll('.bottle-btn')) {
-    button.classList.remove('is-source-away', 'is-receiving');
-  }
-  elements.pourLayer.replaceChildren();
-}
-
-function handleTap(index) {
-  clearPourEffects();
-  const previous = app.game;
-  const { state, event } = tapBottle(previous, index);
-
-  if (event.type === 'ignored' || event.type === 'settled') return;
-
-  if (event.type === 'empty') {
-    setMessage(`${bottleName(index)} is empty. Lift a bottle with a potion first.`);
-    return;
-  }
-
-  if (event.type === 'pour') {
-    const sourceArtMarkup =
-      elements.shelf.querySelector(
-        `[data-bottle="${event.from}"] .bottle-art`,
-      )?.outerHTML ?? null;
-    clearResultTimer();
-    app.game = state;
-    render();
-    animatePour(
-      event.from,
-      event.to,
-      event.virtue,
-      event.count,
-      sourceArtMarkup,
-    );
-    sound.playPour(0.12);
-
-    if (state.status === 'won') {
-      setMessage(`Every virtue is settled. ${level.name} is complete.`);
-      scheduleResult('won');
-    } else if (state.status === 'stuck') {
-      setMessage('No more pours fit on this shelf. Undo, or begin again.');
-      scheduleResult('stuck');
-    } else {
-      setMessage(
-        `Poured ${formatDrops(event.count)} of ${getVirtueName(
-          event.virtue,
-        )} into ${bottleName(event.to)}.`,
-      );
-    }
-    return;
-  }
-
-  app.game = state;
-  if (event.type === 'select') {
-    setMessage(
-      `${bottleName(index)} lifted. ${getVirtueName(
-        event.virtue,
-      )} on top. Where would you like to pour?`,
-    );
-  } else if (event.type === 'deselect') {
-    setMessage(`${bottleName(index)} set back down. Choose a bottle to lift.`);
-  } else if (event.type === 'invalid') {
-    setMessage(invalidMessage(event, previous));
-  }
-  render();
-}
-
-function handleUndo() {
-  clearResultTimer();
-  clearPourEffects();
-  if (app.game.history.length === 0) return;
-  app.game = undo(app.game).state;
-  render();
-  setMessage('Last pour undone. The bottles are back as they were.');
-}
-
-function restartGame({ focusFirst = false } = {}) {
-  clearResultTimer();
-  clearPourEffects();
-  app.game = createGame(level);
-  render();
-  setMessage('A fresh start. The bottles are just as they began.');
-  if (focusFirst) {
-    const firstBottle = elements.shelf.querySelector('.bottle-btn');
-    if (firstBottle) firstBottle.focus({ preventScroll: true });
-  }
+  showDialog(elements.resultDialog);
+  window.requestAnimationFrame(() => {
+    elements.resultPrimary.focus({ preventScroll: true });
+  });
 }
 
 function runResultAction(action) {
   const dialog = elements.resultDialog;
-  if (action === 'undo') {
+
+  if (action === 'next') {
     if (dialog.open) dialog.close();
-    handleUndo();
-    window.requestAnimationFrame(() => {
-      const target =
-        app.game.history.length > 0
-          ? elements.undoBtn
-          : elements.shelf.querySelector('.bottle-btn');
-      if (target && !target.disabled) target.focus({ preventScroll: true });
-    });
+    const nextIndex = app.levelIndex + 1;
+    if (
+      nextIndex < LEVELS.length &&
+      isLevelAvailable(app.save, nextIndex, LEVELS)
+    ) {
+      startLevel(nextIndex, { focus: 'title' });
+    }
     return;
   }
 
@@ -333,10 +550,44 @@ function runResultAction(action) {
     return;
   }
 
+  if (action === 'undo') {
+    if (dialog.open) dialog.close();
+    handleUndo();
+    window.requestAnimationFrame(() => {
+      const target =
+        app.game.history.length > 0
+          ? elements.undoBtn
+          : elements.shelf.querySelector('.bottle-btn:not(:disabled)');
+      if (target && !target.disabled) target.focus({ preventScroll: true });
+    });
+    return;
+  }
+
+  if (action === 'levels') {
+    if (dialog.open) dialog.close();
+    openLevels();
+    return;
+  }
+
   if (dialog.open) dialog.close();
   window.requestAnimationFrame(() => {
-    elements.restartBtn.focus({ preventScroll: true });
+    const target =
+      app.game.status === 'playing'
+        ? elements.restartBtn
+        : app.game.history.length > 0
+          ? elements.undoBtn
+          : elements.restartBtn;
+    if (target && !target.disabled) target.focus({ preventScroll: true });
   });
+}
+
+/* ---------- Pouring motion ---------- */
+
+function clearPourEffects() {
+  for (const button of elements.shelf.querySelectorAll('.bottle-btn')) {
+    button.classList.remove('is-source-away', 'is-receiving');
+  }
+  elements.pourLayer.replaceChildren();
 }
 
 function animatePour(fromIndex, toIndex, virtueId, count, sourceArtMarkup) {
@@ -485,25 +736,330 @@ function animatePour(fromIndex, toIndex, virtueId, count, sourceArtMarkup) {
   }
 }
 
+/* ---------- Pouring, undo, restart and nudge ---------- */
+
+function invalidMessage(event, previous) {
+  if (event.reason === 'target-full') {
+    return event.targetSelected
+      ? `${bottleName(event.to)} is full. It's lifted instead — choose where to pour.`
+      : `${bottleName(event.to)} is full. Try a different bottle.`;
+  }
+  if (event.reason === 'color-mismatch') {
+    const sourceVirtue = topOf(previous.bottles[event.from]);
+    return `${getVirtueName(sourceVirtue)} doesn't match ${getVirtueName(
+      event.targetTop,
+    )}. ${bottleName(event.to)} is lifted instead.`;
+  }
+  return "That pour doesn't work. Try another bottle.";
+}
+
+function finishLevel() {
+  const updated = markLevelComplete(app.save, app.level.id);
+  if (updated !== app.save) {
+    app.save = updated;
+    persistSave(app.save);
+  }
+}
+
+function handleTap(index) {
+  clearPourEffects();
+  app.hint = null;
+  const previous = app.game;
+  const { state, event } = tapBottle(previous, index);
+
+  if (event.type === 'ignored' || event.type === 'settled') return;
+
+  if (event.type === 'empty') {
+    setMessage(`${bottleName(index)} is empty. Lift a bottle with a potion first.`);
+    return;
+  }
+
+  if (event.type === 'pour') {
+    const sourceArtMarkup =
+      elements.shelf.querySelector(
+        `[data-bottle="${event.from}"] .bottle-art`,
+      )?.outerHTML ?? null;
+    clearResultTimer();
+    app.game = state;
+    render();
+    animatePour(
+      event.from,
+      event.to,
+      event.virtue,
+      event.count,
+      sourceArtMarkup,
+    );
+    sound.playPour(0.12);
+
+    if (state.status === 'won') {
+      finishLevel();
+      setMessage(`Every virtue is settled. ${app.level.name} is complete.`);
+      scheduleResult('won');
+    } else if (state.status === 'stuck') {
+      setMessage('No more pours fit on this shelf. Undo, or begin again.');
+      scheduleResult('stuck');
+    } else {
+      setMessage(
+        `Poured ${formatDrops(event.count)} of ${getVirtueName(
+          event.virtue,
+        )} into ${bottleName(event.to)}.`,
+      );
+    }
+    return;
+  }
+
+  app.game = state;
+  if (event.type === 'select') {
+    setMessage(
+      `${bottleName(index)} lifted. ${getVirtueName(
+        event.virtue,
+      )} on top. Where would you like to pour?`,
+    );
+  } else if (event.type === 'deselect') {
+    setMessage(`${bottleName(index)} set back down. Choose a bottle to lift.`);
+  } else if (event.type === 'invalid') {
+    setMessage(invalidMessage(event, previous));
+  }
+  render();
+}
+
+function handleUndo() {
+  clearResultTimer();
+  clearPourEffects();
+  app.hint = null;
+  if (app.game.history.length === 0) return;
+  app.game = undo(app.game).state;
+  render();
+  setMessage('Last pour undone. The bottles are back as they were.');
+}
+
+function restartGame({ focusFirst = false } = {}) {
+  clearResultTimer();
+  clearPourEffects();
+  app.hint = null;
+  app.game = createGame(app.level);
+  render();
+  setMessage('A fresh start. The bottles are just as they began.');
+  if (focusFirst) {
+    window.requestAnimationFrame(focusFirstBottle);
+  }
+}
+
+function requestHint() {
+  if (!app.game || app.game.status !== 'playing') return;
+  clearPourEffects();
+  app.hint = null;
+  if (app.game.selected !== null) {
+    app.game = { ...app.game, selected: null };
+  }
+
+  const hint = findHint(app.game);
+  if (hint.kind === 'move' && hint.move) {
+    app.hint = { from: hint.move.from, to: hint.move.to };
+    render();
+    setMessage(
+      `A small nudge: pour from bottle ${hint.move.from + 1} into bottle ${
+        hint.move.to + 1
+      }. The choice is still yours.`,
+    );
+    return;
+  }
+
+  if (hint.kind === 'unsolvable') {
+    render();
+    setMessage(
+      'This shelf cannot be settled from here. Undo a pour or start again.',
+    );
+    return;
+  }
+
+  render();
+}
+
+/* ---------- Shell interactions ---------- */
+
+function renderShell() {
+  renderLessonArt();
+  syncSoundUi();
+  syncSettingsUi();
+}
+
+function handleKeyboardShortcut(event) {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+  if (document.querySelector('dialog[open]')) return;
+
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName))
+  ) {
+    return;
+  }
+
+  const key = event.key.toLowerCase();
+  switch (key) {
+    case 'u':
+      handleUndo();
+      break;
+    case 'h':
+      requestHint();
+      break;
+    case 'r':
+      restartGame();
+      break;
+    case 'l':
+      openLevels();
+      break;
+    case 'm':
+      toggleSound();
+      break;
+    case 'p':
+      openPause();
+      break;
+    case '?':
+      openHelp();
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+}
+
+/* ---------- Wiring ---------- */
+
 elements.shelf.addEventListener('click', (event) => {
   const button = event.target.closest('button[data-bottle]');
   if (!button || button.disabled) return;
   handleTap(Number(button.dataset.bottle));
 });
 
+elements.shelf.addEventListener('keydown', (event) => {
+  const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+  if (!keys.includes(event.key)) return;
+  const buttons = [
+    ...elements.shelf.querySelectorAll('.bottle-btn:not(:disabled)'),
+  ];
+  const index = buttons.indexOf(document.activeElement);
+  if (index < 0) return;
+  let next = index;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+    next = (index - 1 + buttons.length) % buttons.length;
+  } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+    next = (index + 1) % buttons.length;
+  } else if (event.key === 'Home') {
+    next = 0;
+  } else if (event.key === 'End') {
+    next = buttons.length - 1;
+  }
+  event.preventDefault();
+  buttons[next].focus({ preventScroll: true });
+});
+
 elements.undoBtn.addEventListener('click', handleUndo);
+elements.hintBtn.addEventListener('click', requestHint);
 elements.restartBtn.addEventListener('click', () => restartGame());
+elements.levelsBtn.addEventListener('click', openLevels);
+elements.pauseBtn.addEventListener('click', openPause);
+elements.soundBtn.addEventListener('click', toggleSound);
+elements.footerHelpBtn.addEventListener('click', () => openHelp());
+
+elements.helpClose.addEventListener('click', () => elements.helpDialog.close());
+elements.helpPrimary.addEventListener('click', () => elements.helpDialog.close());
+elements.helpDialog.addEventListener('click', (event) => {
+  if (event.target === elements.helpDialog) elements.helpDialog.close();
+});
+elements.helpDialog.addEventListener('close', () => {
+  if (app.helpWasFirstRun) {
+    app.helpWasFirstRun = false;
+    if (!app.save.tutorialSeen) {
+      app.save = markTutorialSeen(app.save);
+      persistSave(app.save);
+    }
+    if (!document.querySelector('dialog[open]')) {
+      window.requestAnimationFrame(() => {
+        elements.title.focus({ preventScroll: true });
+      });
+    }
+  }
+});
+
+elements.levelsClose.addEventListener('click', () => elements.levelsDialog.close());
+elements.levelsDialog.addEventListener('click', (event) => {
+  if (event.target === elements.levelsDialog) elements.levelsDialog.close();
+});
+elements.levelsGrid.addEventListener('click', (event) => {
+  const card = event.target.closest('button[data-level-index]');
+  if (!card || card.disabled) return;
+  const index = Number(card.dataset.levelIndex);
+  elements.levelsDialog.close();
+  startLevel(index, { focus: 'title' });
+});
+
+elements.pauseClose.addEventListener('click', () => elements.pauseDialog.close());
+elements.pauseReturn.addEventListener('click', () => elements.pauseDialog.close());
+elements.pauseDialog.addEventListener('click', (event) => {
+  if (event.target === elements.pauseDialog) elements.pauseDialog.close();
+});
+elements.pauseHelpBtn.addEventListener('click', () => openHelp());
+elements.clearProgressBtn.addEventListener('click', () => {
+  showDialog(elements.resetDialog);
+  window.requestAnimationFrame(() => {
+    elements.resetCancel.focus({ preventScroll: true });
+  });
+});
+elements.resetCancel.addEventListener('click', () => elements.resetDialog.close());
+elements.resetConfirm.addEventListener('click', () => {
+  app.save = resetProgress(app.save);
+  persistSave(app.save);
+  syncSoundUi();
+  syncSettingsUi();
+  elements.resetDialog.close();
+  if (elements.pauseDialog.open) elements.pauseDialog.close();
+  startLevel(0, { focus: 'title' });
+  showToast('Progress cleared. First Bloom is waiting.');
+});
+
+elements.settingSound.addEventListener('change', () => {
+  setSound(elements.settingSound.checked);
+});
+elements.settingUnlock.addEventListener('change', () => {
+  app.save = updateSettings(app.save, {
+    unlockAll: elements.settingUnlock.checked,
+  });
+  persistSave(app.save);
+  announce(
+    app.save.settings.unlockAll
+      ? 'All blends are unlocked.'
+      : 'Blends now open as you finish them.',
+  );
+});
+elements.settingBreak.addEventListener('change', () => {
+  app.save = updateSettings(app.save, {
+    breakMinutes: Number(elements.settingBreak.value),
+  });
+  persistSave(app.save);
+  refreshReminder();
+});
+
 elements.resultPrimary.addEventListener('click', () => {
   runResultAction(elements.resultPrimary.dataset.action);
 });
 elements.resultSecondary.addEventListener('click', () => {
   runResultAction(elements.resultSecondary.dataset.action);
 });
+elements.resultTertiary.addEventListener('click', () => {
+  runResultAction(elements.resultTertiary.dataset.action);
+});
 elements.resultClose.addEventListener('click', () => {
-  elements.resultDialog.close();
+  if (elements.resultDialog.open) elements.resultDialog.close();
 });
 elements.resultDialog.addEventListener('click', (event) => {
-  if (event.target === elements.resultDialog) elements.resultDialog.close();
+  if (event.target === elements.resultDialog) {
+    if (elements.resultDialog.open) elements.resultDialog.close();
+  }
 });
 elements.resultDialog.addEventListener('close', () => {
   window.setTimeout(() => {
@@ -517,6 +1073,34 @@ elements.resultDialog.addEventListener('close', () => {
   }, 0);
 });
 
-renderIntro();
-renderLegend();
-render();
+elements.breakReturn.addEventListener('click', () => {
+  dismissBreakNote('Welcome back. The shelf is just as you left it.');
+});
+elements.breakLater.addEventListener('click', () => {
+  dismissBreakNote('Whenever you are ready. The shelf will wait.');
+});
+
+for (const dialog of [
+  elements.helpDialog,
+  elements.levelsDialog,
+  elements.pauseDialog,
+  elements.resetDialog,
+  elements.resultDialog,
+]) {
+  dialog.addEventListener('close', refreshReminder);
+}
+
+document.addEventListener('keydown', handleKeyboardShortcut);
+document.addEventListener('visibilitychange', refreshReminder);
+
+/* ---------- Begin ---------- */
+
+renderShell();
+const initialIndex = resolveInitialLevelIndex();
+startLevel(initialIndex, { focus: 'none' });
+
+if (!app.save.tutorialSeen) {
+  openHelp({ firstRun: true });
+} else {
+  refreshReminder();
+}

@@ -25,6 +25,7 @@ export class SoundKit {
     this.audio = null;
     this.currentSource = null;
     this.loading = null;
+    this.enabled = true;
 
     if (this.AudioContextClass) {
       try {
@@ -37,6 +38,24 @@ export class SoundKit {
         this.context = null;
         this.master = null;
         this.AudioContextClass = null;
+      }
+    }
+  }
+
+  setEnabled(enabled) {
+    this.enabled = Boolean(enabled);
+    if (!this.enabled) {
+      if (this.currentSource) {
+        try {
+          this.currentSource.stop();
+        } catch {
+          // Already finished.
+        }
+        this.currentSource = null;
+      }
+      if (this.audio) {
+        this.audio.pause();
+        this.audio.currentTime = 0;
       }
     }
   }
@@ -59,6 +78,7 @@ export class SoundKit {
    * up with the tilted bottle. A new pour stops any previous one first.
    */
   playPour(delaySeconds = 0) {
+    if (!this.enabled) return false;
     const delay = Number.isFinite(delaySeconds) ? Math.max(0, delaySeconds) : 0;
 
     if (this.context && this.buffer) {
