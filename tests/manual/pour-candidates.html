@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Shorter pour candidates · Magic Potion</title>
+    <link rel="icon" href="data:,">
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #2e3a33;
+        --ink-soft: #56645a;
+        --moss: #4f6a58;
+        --moss-deep: #3f5848;
+        --paper: #efe8da;
+        --line: rgba(62, 78, 67, 0.16);
+        --line-strong: rgba(62, 78, 67, 0.28);
+        --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+        --sans: "Avenir Next", "Segoe UI", "Trebuchet MS", system-ui, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        min-height: 100vh;
+        margin: 0;
+        padding: 24px 14px;
+        display: grid;
+        place-items: center;
+        color: var(--ink);
+        font-family: var(--sans);
+        background:
+          radial-gradient(ellipse 90% 52% at 50% 0%, rgba(255, 251, 241, 0.94), transparent 72%),
+          radial-gradient(rgba(69, 84, 68, 0.055) 0.55px, transparent 0.7px),
+          var(--paper);
+        background-size: auto, 6px 6px, auto;
+      }
+      main {
+        width: min(100%, 560px);
+        padding: 32px 26px 26px;
+        border: 1px solid rgba(255, 255, 255, 0.8);
+        border-radius: 30px;
+        background: linear-gradient(158deg, rgba(253, 250, 244, 0.95), rgba(247, 241, 231, 0.88));
+        box-shadow: 0 26px 64px rgba(78, 63, 44, 0.12);
+      }
+      .eyebrow {
+        margin: 0 0 8px;
+        color: var(--ink-soft);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        text-align: center;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-family: var(--serif);
+        font-size: clamp(32px, 7vw, 43px);
+        font-weight: 500;
+        line-height: 1.05;
+        text-align: center;
+      }
+      .intro {
+        max-width: 430px;
+        margin: 0 auto 22px;
+        color: var(--ink-soft);
+        font-size: 14px;
+        line-height: 1.6;
+        text-align: center;
+      }
+      .sounds {
+        display: grid;
+        gap: 12px;
+      }
+      .sound {
+        padding: 16px 16px 14px;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: rgba(255, 252, 246, 0.65);
+      }
+      .sound--pick {
+        border-color: rgba(79, 106, 88, 0.38);
+        background: rgba(235, 241, 232, 0.62);
+      }
+      .sound__head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 3px;
+      }
+      .sound h2 {
+        margin: 0;
+        font-family: var(--serif);
+        font-size: 23px;
+        font-weight: 500;
+        line-height: 1.2;
+      }
+      .tag {
+        color: var(--moss-deep);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+      }
+      .sound p {
+        margin: 0 0 11px;
+        color: var(--ink-soft);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .sound__controls {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+      }
+      button {
+        flex: 0 0 auto;
+        min-height: 42px;
+        padding: 9px 17px;
+        border: 1px solid var(--moss);
+        border-radius: 999px;
+        color: #f8f4ea;
+        font: 600 13px/1 var(--sans);
+        background: var(--moss);
+        cursor: pointer;
+      }
+      button:hover { background: var(--moss-deep); }
+      button:focus-visible { outline: 3px solid #315c46; outline-offset: 2px; }
+      audio {
+        flex: 1 1 190px;
+        width: 100%;
+        min-width: 0;
+        height: 38px;
+      }
+      .footnote {
+        margin: 18px 0 0;
+        color: var(--ink-soft);
+        font-size: 11.5px;
+        line-height: 1.6;
+        text-align: center;
+      }
+      a {
+        color: var(--moss-deep);
+        font-weight: 600;
+        text-underline-offset: 3px;
+      }
+      .back {
+        display: block;
+        margin-top: 12px;
+        font-size: 13px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">Magic Potion · sound check</p>
+      <h1>Shorter pours</h1>
+      <p class="intro">
+        Three clips from the same recording, all at the same volume. A and B cut the quiet tail after the
+        main pour; nothing in the game has changed yet.
+      </p>
+
+      <div class="sounds">
+        <section class="sound sound--pick">
+          <div class="sound__head">
+            <h2>A · 1.02 seconds</h2>
+            <span class="tag">Recommended</span>
+          </div>
+          <p>Keeps the full main pour; fades out over the last 120 ms.</p>
+          <div class="sound__controls">
+            <button type="button" data-play="candidate-a">Play A</button>
+            <audio controls preload="metadata" id="candidate-a" src="candidates/pour-1.02s.mp3"></audio>
+          </div>
+        </section>
+
+        <section class="sound">
+          <div class="sound__head">
+            <h2>B · 0.90 seconds</h2>
+            <span class="tag">Snappier</span>
+          </div>
+          <p>Cuts a little earlier; fades out over the last 120 ms.</p>
+          <div class="sound__controls">
+            <button type="button" data-play="candidate-b">Play B</button>
+            <audio controls preload="metadata" id="candidate-b" src="candidates/pour-0.90s.mp3"></audio>
+          </div>
+        </section>
+
+        <section class="sound">
+          <div class="sound__head">
+            <h2>Current · 1.58 seconds</h2>
+            <span class="tag">Reference</span>
+          </div>
+          <p>What the game uses right now, for comparison.</p>
+          <div class="sound__controls">
+            <button type="button" data-play="current">Play current</button>
+            <audio controls preload="metadata" id="current" src="../../assets/audio/pour-water.mp3"></audio>
+          </div>
+        </section>
+      </div>
+
+      <p class="footnote">
+        Source: IENBA, “Pour Water Into Glass” (Freesound 703252, CC0).
+        Tell me which one to use: A, B, or the current clip.
+      </p>
+      <a class="back" href="../../">Back to the game</a>
+    </main>
+
+    <script>
+      const players = [...document.querySelectorAll('audio')];
+
+      players.forEach((player) => {
+        player.addEventListener('play', () => {
+          for (const other of players) {
+            if (other !== player && !other.paused) other.pause();
+          }
+        });
+      });
+
+      for (const button of document.querySelectorAll('button[data-play]')) {
+        button.addEventListener('click', () => {
+          const player = document.getElementById(button.dataset.play);
+          if (!player) return;
+          for (const other of players) {
+            if (other !== player) other.pause();
+          }
+          player.currentTime = 0;
+          player.play().catch(() => {});
+        });
+      }
+    </script>
+  </body>
+</html>
