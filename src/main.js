@@ -1,9 +1,20 @@
 import { LEVELS } from './levels.js';
-import { VIRTUE_LIST, getVirtue, getVirtueName } from './virtues.js';
-import { createGame, tapBottle, undo, topOf } from './engine.js';
+import { getVirtue, getVirtueName } from './virtues.js';
+import {
+  createGame,
+  isBottleComplete,
+  tapBottle,
+  undo,
+  topOf,
+} from './engine.js';
 import { findHint } from './solver.js';
-import { bottleSvg, motifSvg, resultArtSvg, lessonArtSvg } from './art.js';
+import { bottleSvg, resultArtSvg, lessonArtSvg } from './art.js';
 import { SoundKit } from './audio.js';
+import {
+  countSettledVirtues,
+  legendGroups,
+  legendMarkup,
+} from './legend.js';
 import {
   isLevelAvailable,
   loadSave,
@@ -24,7 +35,20 @@ const POUR_MOVE_MS = 220;
 const POUR_STREAM_MS = 600;
 const POUR_RETURN_MS = 280;
 const POUR_ANIMATION_MS = POUR_MOVE_MS + POUR_STREAM_MS + POUR_RETURN_MS;
+const COMPLETION_START_DELAY_MS = POUR_ANIMATION_MS + 40;
+const COMPLETION_ANIMATION_MS = 700;
+const VANISH_ANIMATION_MS = 430;
 const RESULT_DELAY_MS = 1200;
+const RESULT_AFTER_SETTLE_MS = 320;
+const COMPLETION_SPARKS = Object.freeze([
+  { x: '50%', y: '4%', dx: '0px', dy: '-16px', delay: 20, size: 10 },
+  { x: '18%', y: '22%', dx: '-12px', dy: '-14px', delay: 90, size: 8 },
+  { x: '82%', y: '20%', dx: '13px', dy: '-15px', delay: 60, size: 9 },
+  { x: '8%', y: '54%', dx: '-13px', dy: '-3px', delay: 140, size: 7 },
+  { x: '91%', y: '57%', dx: '13px', dy: '-4px', delay: 110, size: 8 },
+  { x: '33%', y: '7%', dx: '-5px', dy: '-18px', delay: 170, size: 7 },
+  { x: '68%', y: '5%', dx: '6px', dy: '-20px', delay: 40, size: 9 },
+]);
 
 const elements = {
   eyebrow: document.querySelector('#level-eyebrow'),
@@ -86,6 +110,10 @@ const app = {
   game: null,
   hint: null,
   resultTimer: null,
+  pendingResult: null,
+  completion: null,
+  settled: new Set(),
+  newlyLit: null,
   helpWasFirstRun: false,
   toastTimer: null,
 };
@@ -97,7 +125,9 @@ function padTwo(value) {
 }
 
 function bottleName(index) {
-  return `Bottle ${index + 1}`;
+  const visible = visibleBottleIndices();
+  const position = visible.indexOf(index);
+  return `Bottle ${position >= 0 ? position + 1 : index + 1}`;
 }
 
 function formatDrops(count) {
@@ -113,16 +143,43 @@ function escapeAttribute(value) {
 }
 
 function levelVirtueIds(level) {
-  const present = new Set(level.bottles.flat());
-  return VIRTUE_LIST.filter((virtue) => present.has(virtue.id)).map(
-    (virtue) => virtue.id,
-  );
+  return legendGroups(level).map((virtue) => virtue.id);
 }
 
 function rowsFor(bottleCount) {
+  if (bottleCount <= 0) return [];
   if (bottleCount <= 5) return [bottleCount];
   const firstRow = Math.ceil(bottleCount / 2);
   return [firstRow, bottleCount - firstRow];
+}
+
+function visibleBottleIndices() {
+  if (!app.game) return [];
+  return app.game.bottles
+    .map((_, index) => index)
+    .filter((index) => !app.settled.has(index));
+}
+
+function nearestVisibleIndex(referenceIndex) {
+  const visible = visibleBottleIndices();
+  if (visible.length === 0) return null;
+  if (Number.isInteger(referenceIndex)) {
+    const after = visible.find((index) => index > referenceIndex);
+    if (after !== undefined) return after;
+    const before = [...visible]
+      .reverse()
+      .find((index) => index < referenceIndex);
+    if (before !== undefined) return before;
+  }
+  return visible[0];
+}
+
+function settledBottleIndices(game) {
+  const settled = new Set();
+  game.bottles.forEach((bottle, index) => {
+    if (isBottleComplete(bottle, game.capacity)) settled.add(index);
+  });
+  return settled;
 }
 
 function setMessage(text) {
@@ -153,17 +210,16 @@ function renderIntro() {
 }
 
 function renderLegend() {
-  const ids = levelVirtueIds(app.level);
-  elements.legend.classList.toggle('legend--dense', ids.length >= 7);
-  elements.legend.innerHTML = ids
-    .map((virtueId) => {
-      const virtue = getVirtue(virtueId);
-      return `<span class="legend__item" role="listitem">
-        <span class="legend__swatch" style="background-color:${virtue.color}" aria-hidden="true">${motifSvg(virtue.motif)}</span>
-        <span>${virtue.name}</span>
-      </span>`;
-    })
-    .join('');
+  const groups = legendGroups(app.level);
+  elements.legend.classList.toggle('legend--dense', groups.length >= 7);
+  elements.legend.innerHTML = legendMarkup(app.level, {
+    litCounts: countSettledVirtues(
+      app.game.bottles,
+      app.game.capacity,
+      app.settled,
+    ),
+    newlyLit: app.newlyLit,
+  });
 }
 
 function renderLessonArt() {
@@ -174,30 +230,35 @@ function renderLessonArt() {
 
 /* ---------- The river of bottles ---------- */
 
-function bottleLabel(layers, index, selected) {
-  const position = `Bottle ${index + 1}${selected ? ', lifted' : ''}`;
-  if (layers.length === 0) return `${position}, empty.`;
-  return `${position}. Bottom to top: ${layers.map(getVirtueName).join(', ')}.`;
+function bottleLabel(layers, position, selected) {
+  const place = `Bottle ${position}${selected ? ', lifted' : ''}`;
+  if (layers.length === 0) return `${place}, empty.`;
+  return `${place}. Bottom to top: ${layers.map(getVirtueName).join(', ')}.`;
 }
 
 function renderBottles(focusIndex) {
   const active = document.activeElement;
-  const activeIndex =
-    active instanceof HTMLElement && elements.shelf.contains(active)
-      ? Number(active.dataset.bottle)
-      : null;
+  const shelfHadFocus =
+    active instanceof HTMLElement && elements.shelf.contains(active);
+  const activeIndex = shelfHadFocus ? Number(active.dataset.bottle) : null;
+  const restoreFocus =
+    Number.isInteger(focusIndex) ||
+    (shelfHadFocus && Number.isInteger(activeIndex));
   const desiredFocus = Number.isInteger(focusIndex) ? focusIndex : activeIndex;
-  const locked = app.game.status !== 'playing';
-  const rowSizes = rowsFor(app.game.bottles.length);
+  const locked =
+    app.game.status !== 'playing' || app.completion !== null;
+  const visibleIndices = visibleBottleIndices();
+  const rowSizes = rowsFor(visibleIndices.length);
   const rows = [];
-  let index = 0;
+  let offset = 0;
 
   for (const rowSize of rowSizes) {
     const slots = [];
     for (let slot = 0; slot < rowSize; slot += 1) {
+      const index = visibleIndices[offset];
       const layers = app.game.bottles[index];
       const selected = app.game.selected === index;
-      const label = escapeAttribute(bottleLabel(layers, index, selected));
+      const label = escapeAttribute(bottleLabel(layers, offset + 1, selected));
       const classes = ['bottle-btn'];
       if (selected) classes.push('is-selected');
       if (app.hint?.from === index) classes.push('is-hint-from');
@@ -218,27 +279,32 @@ function renderBottles(focusIndex) {
             uid: `bottle-${index}`,
           })}
         </button>
-        <span class="bottle-number" aria-hidden="true">${index + 1}</span>
+        <span class="bottle-number" aria-hidden="true">${offset + 1}</span>
       </div>`);
-      index += 1;
+      offset += 1;
     }
     rows.push(`<div class="shelf-row">${slots.join('')}</div>`);
   }
 
   elements.shelf.innerHTML = rows.join('');
 
-  if (Number.isInteger(desiredFocus)) {
-    const next = elements.shelf.querySelector(
-      `[data-bottle="${desiredFocus}"]`,
-    );
+  if (restoreFocus) {
+    const focusOn = visibleIndices.includes(desiredFocus)
+      ? desiredFocus
+      : nearestVisibleIndex(desiredFocus);
+    const next =
+      focusOn === null
+        ? null
+        : elements.shelf.querySelector(`[data-bottle="${focusOn}"]`);
     if (next && !next.disabled) next.focus({ preventScroll: true });
   }
 }
 
-function render() {
-  renderBottles();
+function render(focusIndex) {
+  renderBottles(focusIndex);
   elements.undoBtn.disabled = app.game.history.length === 0;
-  elements.hintBtn.disabled = app.game.status !== 'playing';
+  elements.hintBtn.disabled =
+    app.game.status !== 'playing' || app.completion !== null;
   elements.moveCount.textContent = String(app.game.moves);
   elements.moveWord.textContent = app.game.moves === 1 ? 'pour' : 'pours';
 }
@@ -284,7 +350,6 @@ function dismissBreakNote(message) {
 function openHelp({ firstRun = false } = {}) {
   app.helpWasFirstRun = firstRun;
   elements.helpPrimary.textContent = firstRun ? 'Begin blending' : 'Close';
-  clearResultTimer();
   showDialog(elements.helpDialog);
   window.requestAnimationFrame(() => {
     elements.helpPrimary.focus({ preventScroll: true });
@@ -354,7 +419,6 @@ function renderLevelsDialog() {
 }
 
 function openLevels() {
-  clearResultTimer();
   renderLevelsDialog();
   showDialog(elements.levelsDialog);
   window.requestAnimationFrame(() => {
@@ -399,7 +463,6 @@ function toggleSound() {
 }
 
 function openPause() {
-  clearResultTimer();
   syncSettingsUi();
   showDialog(elements.pauseDialog);
 }
@@ -424,11 +487,14 @@ function resolveInitialLevelIndex() {
 function startLevel(index, { focus = 'none' } = {}) {
   if (index < 0 || index >= LEVELS.length) return;
   clearResultTimer();
+  cancelCompletionSequence({ stopEffects: true });
   clearPourEffects();
   app.hint = null;
   app.levelIndex = index;
   app.level = LEVELS[index];
   app.game = createGame(app.level);
+  app.settled = new Set();
+  app.newlyLit = null;
   app.save = setLastLevel(app.save, app.level.id);
   persistSave(app.save);
 
@@ -453,19 +519,30 @@ function clearResultTimer() {
     window.clearTimeout(app.resultTimer);
     app.resultTimer = null;
   }
+  app.pendingResult = null;
 }
 
-function scheduleResult(status) {
-  clearResultTimer();
+function queueResult(status, delay = RESULT_DELAY_MS) {
+  if (app.resultTimer !== null) {
+    window.clearTimeout(app.resultTimer);
+  }
+  app.pendingResult = status;
   app.resultTimer = window.setTimeout(() => {
     app.resultTimer = null;
-    if (
-      app.game.status === status &&
-      !document.querySelector('dialog[open]')
-    ) {
-      openResult(status);
-    }
-  }, RESULT_DELAY_MS);
+    maybeOpenPendingResult();
+  }, delay);
+}
+
+function maybeOpenPendingResult() {
+  const status = app.pendingResult;
+  if (!status || app.completion !== null) return;
+  if (app.game.status !== status) {
+    app.pendingResult = null;
+    return;
+  }
+  if (document.querySelector('dialog[open]')) return;
+  app.pendingResult = null;
+  openResult(status);
 }
 
 function setResultButton(button, label, action, hidden = false) {
@@ -761,13 +838,132 @@ function finishLevel() {
   }
 }
 
+function cancelCompletionSequence({ stopEffects = false } = {}) {
+  const completion = app.completion;
+  if (!completion) return;
+  for (const timer of completion.timers) window.clearTimeout(timer);
+  completion.timers.clear();
+  app.completion = null;
+  if (stopEffects) sound.stopEffects();
+}
+
+function bottleSlotFor(index) {
+  return (
+    elements.shelf
+      .querySelector(`[data-bottle="${index}"]`)
+      ?.closest('.bottle-slot') ?? null
+  );
+}
+
+function addCompletionBurst(slot, virtue) {
+  const burst = document.createElement('div');
+  burst.className = 'completion-burst';
+  burst.setAttribute('aria-hidden', 'true');
+  const sparks = COMPLETION_SPARKS.map(
+    (spark) =>
+      `<span class="completion-spark" style="--spark-x:${spark.x};--spark-y:${spark.y};--spark-dx:${spark.dx};--spark-dy:${spark.dy};--spark-delay:${spark.delay}ms;--spark-size:${spark.size}px"></span>`,
+  ).join('');
+  burst.innerHTML = `<span class="completion-halo"></span>${sparks}`;
+  slot.style.setProperty('--completion-color', virtue.color);
+  slot.style.setProperty('--completion-deep', virtue.deep);
+  slot.prepend(burst);
+}
+
+function scheduleCompletionStep(completion, delay, callback) {
+  const timer = window.setTimeout(() => {
+    completion.timers.delete(timer);
+    if (app.completion !== completion) return;
+    callback();
+  }, delay);
+  completion.timers.add(timer);
+}
+
+function beginCompletionSequence(completion) {
+  scheduleCompletionStep(completion, COMPLETION_START_DELAY_MS, () => {
+    const slot = bottleSlotFor(completion.index);
+    const virtue = getVirtue(completion.virtueId);
+    if (!slot || !virtue) {
+      settleCompletedBottle(completion);
+      return;
+    }
+
+    addCompletionBurst(slot, virtue);
+    slot.classList.add('is-completing');
+    sound.playCompletionChime();
+    setMessage(`${virtue.name} is complete. The bottle glows in welcome.`);
+    announce(`${virtue.name} is complete.`);
+
+    scheduleCompletionStep(completion, COMPLETION_ANIMATION_MS, () => {
+      sound.playVanish();
+      slot.classList.add('is-vanishing');
+      scheduleCompletionStep(completion, VANISH_ANIMATION_MS, () => {
+        settleCompletedBottle(completion);
+      });
+    });
+  });
+}
+
+function settleCompletedBottle(completion) {
+  const virtue = getVirtue(completion.virtueId);
+  app.completion = null;
+  completion.timers.clear();
+
+  const litBefore =
+    countSettledVirtues(
+      app.game.bottles,
+      app.game.capacity,
+      app.settled,
+    ).get(completion.virtueId) ?? 0;
+  app.settled.add(completion.index);
+  app.newlyLit = { virtueId: completion.virtueId, slot: litBefore };
+  const focusTarget =
+    completion.restoreFocus && !document.querySelector('dialog[open]')
+      ? nearestVisibleIndex(completion.index)
+      : undefined;
+
+  renderLegend();
+  app.newlyLit = null;
+  render(focusTarget);
+
+  const group = legendGroups(app.level).find(
+    (item) => item.id === completion.virtueId,
+  );
+  const litAfter = litBefore + 1;
+  const settledMessage =
+    group && group.bottlesNeeded > 1
+      ? `${virtue.name} is settled. ${litAfter} of its ${group.bottlesNeeded} legends are now lit.`
+      : `${virtue.name} is settled. Its legend is now lit.`;
+
+  if (app.game.status === 'won') {
+    finishLevel();
+    const message = `Every virtue is settled. ${app.level.name} is complete.`;
+    setMessage(message);
+    announce(message);
+    queueResult('won', RESULT_AFTER_SETTLE_MS);
+  } else if (app.game.status === 'stuck') {
+    const message = `${settledMessage} No more pours fit on this shelf. Undo, or begin again.`;
+    setMessage(message);
+    announce(message);
+    queueResult('stuck', RESULT_AFTER_SETTLE_MS);
+  } else {
+    setMessage(settledMessage);
+    announce(settledMessage);
+  }
+}
+
 function handleTap(index) {
+  if (app.completion !== null) return;
   clearPourEffects();
   app.hint = null;
   const previous = app.game;
   const { state, event } = tapBottle(previous, index);
 
   if (event.type === 'ignored' || event.type === 'settled') return;
+
+  if (event.type === 'settled-bottle') {
+    setMessage(`${bottleName(index)} is already settled and at rest.`);
+    return;
+  }
 
   if (event.type === 'empty') {
     setMessage(`${bottleName(index)} is empty. Lift a bottle with a potion first.`);
@@ -779,7 +975,20 @@ function handleTap(index) {
       elements.shelf.querySelector(
         `[data-bottle="${event.from}"] .bottle-art`,
       )?.outerHTML ?? null;
+    const completesBottle =
+      isBottleComplete(state.bottles[event.to], state.capacity) &&
+      !isBottleComplete(previous.bottles[event.to], previous.capacity);
+    const completion = completesBottle
+      ? {
+          index: event.to,
+          virtueId: event.virtue,
+          restoreFocus: elements.shelf.contains(document.activeElement),
+          timers: new Set(),
+        }
+      : null;
     clearResultTimer();
+    app.completion = completion;
+    app.newlyLit = null;
     app.game = state;
     render();
     animatePour(
@@ -791,13 +1000,23 @@ function handleTap(index) {
     );
     sound.playPour(0.12);
 
+    if (completion) {
+      setMessage(
+        `Poured ${formatDrops(event.count)} of ${getVirtueName(
+          event.virtue,
+        )} into ${bottleName(event.to)}. The bottle is complete.`,
+      );
+      beginCompletionSequence(completion);
+      return;
+    }
+
     if (state.status === 'won') {
       finishLevel();
       setMessage(`Every virtue is settled. ${app.level.name} is complete.`);
-      scheduleResult('won');
+      queueResult('won');
     } else if (state.status === 'stuck') {
       setMessage('No more pours fit on this shelf. Undo, or begin again.');
-      scheduleResult('stuck');
+      queueResult('stuck');
     } else {
       setMessage(
         `Poured ${formatDrops(event.count)} of ${getVirtueName(
@@ -825,19 +1044,27 @@ function handleTap(index) {
 
 function handleUndo() {
   clearResultTimer();
+  cancelCompletionSequence({ stopEffects: true });
   clearPourEffects();
   app.hint = null;
   if (app.game.history.length === 0) return;
   app.game = undo(app.game).state;
+  app.settled = settledBottleIndices(app.game);
+  app.newlyLit = null;
+  renderLegend();
   render();
   setMessage('Last pour undone. The bottles are back as they were.');
 }
 
 function restartGame({ focusFirst = false } = {}) {
   clearResultTimer();
+  cancelCompletionSequence({ stopEffects: true });
   clearPourEffects();
   app.hint = null;
   app.game = createGame(app.level);
+  app.settled = new Set();
+  app.newlyLit = null;
+  renderLegend();
   render();
   setMessage('A fresh start. The bottles are just as they began.');
   if (focusFirst) {
@@ -846,7 +1073,13 @@ function restartGame({ focusFirst = false } = {}) {
 }
 
 function requestHint() {
-  if (!app.game || app.game.status !== 'playing') return;
+  if (
+    !app.game ||
+    app.game.status !== 'playing' ||
+    app.completion !== null
+  ) {
+    return;
+  }
   clearPourEffects();
   app.hint = null;
   if (app.game.selected !== null) {
@@ -858,9 +1091,9 @@ function requestHint() {
     app.hint = { from: hint.move.from, to: hint.move.to };
     render();
     setMessage(
-      `A small nudge: pour from bottle ${hint.move.from + 1} into bottle ${
-        hint.move.to + 1
-      }. The choice is still yours.`,
+      `A small nudge: pour from ${bottleName(
+        hint.move.from,
+      ).toLowerCase()} into ${bottleName(hint.move.to).toLowerCase()}. The choice is still yours.`,
     );
     return;
   }
@@ -1087,7 +1320,10 @@ for (const dialog of [
   elements.resetDialog,
   elements.resultDialog,
 ]) {
-  dialog.addEventListener('close', refreshReminder);
+  dialog.addEventListener('close', () => {
+    refreshReminder();
+    window.setTimeout(maybeOpenPendingResult, 0);
+  });
 }
 
 document.addEventListener('keydown', handleKeyboardShortcut);

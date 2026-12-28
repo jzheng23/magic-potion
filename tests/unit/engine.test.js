@@ -148,6 +148,31 @@ test('pour helpers reject impossible pours', () => {
   assert.equal(topRunLength([]), 0);
 });
 
+test('a complete bottle rests: it cannot be lifted or poured from', () => {
+  const game = createGame({
+    id: 95,
+    capacity: 4,
+    bottles: [
+      ['love', 'love', 'love', 'love'],
+      ['courage', 'courage', 'kindness', 'kindness'],
+      ['kindness'],
+      [],
+    ],
+  });
+
+  assert.equal(game.status, 'playing');
+  const tap = tapBottle(game, 0);
+  assert.equal(tap.event.type, 'settled-bottle');
+  assert.equal(tap.event.bottle, 0);
+  assert.equal(tap.state, game);
+  assert.equal(canPourBottles(game.bottles, 4, 0, 3).reason, 'source-settled');
+  assert.equal(
+    getLegalMoves(game).some((move) => move.from === 0),
+    false,
+  );
+  assert.equal(tapBottle(game, 1).event.type, 'select');
+});
+
 test('First Bloom is won in seven pours and can be undone back to play', () => {
   let game = createGame(LEVELS[0]);
   let movedDrops = 0;

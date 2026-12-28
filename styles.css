@@ -375,6 +375,13 @@ main:focus {
   white-space: nowrap;
 }
 
+.legend__swatches {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
 .legend__swatch {
   display: grid;
   flex: 0 0 auto;
@@ -382,9 +389,46 @@ main:focus {
   width: 25px;
   height: 25px;
   border-radius: 50%;
+  background-color: var(--legend-color);
+  opacity: 0.3;
+  filter: saturate(0.3);
+  transform: scale(0.86);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.35),
-    0 2px 4px rgba(60, 50, 40, 0.14);
+    0 1px 2px rgba(60, 50, 40, 0.1);
+  transition:
+    opacity 0.4s ease,
+    filter 0.4s ease,
+    transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.4s ease;
+}
+
+.legend__swatch.is-lit {
+  opacity: 1;
+  filter: none;
+  transform: scale(1);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.4),
+    0 2px 5px rgba(60, 50, 40, 0.18),
+    0 0 0 2px rgba(255, 252, 244, 0.9),
+    0 0 13px var(--legend-color);
+}
+
+.legend__swatch.is-lit.is-new {
+  animation: legend-light 0.82s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.legend__label {
+  color: var(--ink-soft);
+  opacity: 0.68;
+  transition:
+    color 0.4s ease,
+    opacity 0.4s ease;
+}
+
+.legend__item:not([data-lit="0"]) .legend__label {
+  color: var(--ink);
+  opacity: 1;
 }
 
 .legend__swatch .motif {
@@ -557,6 +601,84 @@ main:focus {
 
 .bottle-btn.is-receiving .bottle-art {
   animation: bottle-glow 0.56s ease 0.18s both;
+}
+
+.bottle-slot.is-completing .bottle-btn {
+  animation: bottle-celebrate 0.7s cubic-bezier(0.3, 0.65, 0.3, 1) both;
+}
+
+.bottle-slot.is-completing .bottle-art {
+  animation: completion-glow 0.7s ease both;
+}
+
+.bottle-slot.is-completing .bottle-number {
+  color: var(--completion-deep);
+}
+
+.bottle-slot.is-vanishing {
+  pointer-events: none;
+  animation: bottle-vanish 0.43s cubic-bezier(0.37, 0.02, 0.63, 1) both;
+}
+
+.completion-burst {
+  position: absolute;
+  z-index: 4;
+  top: -8px;
+  right: 0;
+  bottom: 18px;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.completion-halo {
+  position: absolute;
+  top: 54%;
+  left: 50%;
+  width: 92%;
+  aspect-ratio: 1;
+  border: 2.5px solid var(--completion-color);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0) 48%,
+    rgba(255, 255, 255, 0.22) 58%,
+    rgba(255, 255, 255, 0) 67%
+  );
+  box-shadow:
+    inset 0 0 18px rgba(255, 255, 255, 0.34),
+    0 0 28px var(--completion-color),
+    0 0 0 1px rgba(255, 255, 255, 0.45);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.58);
+  animation: completion-halo 0.7s ease-out both;
+}
+
+.completion-spark {
+  position: absolute;
+  top: var(--spark-y);
+  left: var(--spark-x);
+  width: var(--spark-size);
+  height: var(--spark-size);
+  background: radial-gradient(
+    circle at 50% 45%,
+    #fff 0 22%,
+    var(--completion-color) 58%
+  );
+  clip-path: polygon(
+    50% 0,
+    61% 39%,
+    100% 50%,
+    61% 61%,
+    50% 100%,
+    39% 61%,
+    0 50%,
+    39% 39%
+  );
+  filter: drop-shadow(0 0 4px var(--completion-color));
+  opacity: 0;
+  animation: completion-spark 0.62s cubic-bezier(0.15, 0.65, 0.35, 1)
+    var(--spark-delay) both;
 }
 
 .shelf-message {
@@ -1563,6 +1685,145 @@ kbd {
   }
 }
 
+@keyframes bottle-celebrate {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  28% {
+    transform: translateY(-9px) scale(1.045);
+  }
+  55% {
+    transform: translateY(-2px) scale(0.985);
+  }
+  78% {
+    transform: translateY(-3px) scale(1.012);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes completion-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 8px 8px rgba(72, 57, 40, 0.1));
+  }
+  45% {
+    filter:
+      drop-shadow(0 10px 9px rgba(72, 57, 40, 0.13))
+      drop-shadow(0 0 10px var(--completion-color))
+      drop-shadow(0 0 24px var(--completion-color));
+  }
+}
+
+@keyframes completion-halo {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.58);
+  }
+  28% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.28);
+  }
+}
+
+@keyframes completion-spark {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.35);
+  }
+  22% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--spark-dx), var(--spark-dy)) scale(1.1);
+  }
+}
+
+@keyframes completion-halo-light {
+  0% {
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes completion-spark-light {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes bottle-vanish {
+  0% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    opacity: 0.84;
+    filter: blur(0);
+    transform: translateY(-5px) scale(1.015);
+  }
+  100% {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(-22px) scale(0.68);
+  }
+}
+
+@keyframes bottle-fade {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes legend-light {
+  0% {
+    opacity: 0.3;
+    filter: saturate(0.3);
+    transform: scale(0.86);
+  }
+  46% {
+    opacity: 1;
+    filter: none;
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 1;
+    filter: none;
+    transform: scale(1);
+  }
+}
+
+@keyframes legend-light-soft {
+  0% {
+    opacity: 0.3;
+    filter: saturate(0.3);
+  }
+  100% {
+    opacity: 1;
+    filter: none;
+  }
+}
+
 @keyframes dialog-in {
   from {
     opacity: 0;
@@ -2134,6 +2395,10 @@ kbd {
   font-size: 11.5px;
 }
 
+.legend--dense .legend__swatches {
+  gap: 3px;
+}
+
 .legend--dense .legend__swatch {
   width: 21px;
   height: 21px;
@@ -2152,6 +2417,10 @@ kbd {
   .legend--dense .legend__item {
     gap: 5px;
     font-size: 11.5px;
+  }
+
+  .legend--dense .legend__swatches {
+    gap: 3px;
   }
 
   .legend--dense .legend__swatch {
@@ -2178,5 +2447,32 @@ kbd {
   /* The receiver glow is direct gameplay feedback. */
   .bottle-btn.is-receiving .bottle-art {
     animation-duration: 0.56s !important;
+  }
+
+  /* Settling still glows, sparkles, fades and lights the legend, but nothing
+     travels or scales. These are direct progress cues, so they stay visible. */
+  .bottle-slot.is-completing .bottle-btn {
+    animation: none !important;
+  }
+
+  .bottle-slot.is-completing .bottle-art {
+    animation: completion-glow 0.7s ease both !important;
+  }
+
+  .completion-halo {
+    animation: completion-halo-light 0.7s ease both !important;
+  }
+
+  .completion-spark {
+    animation: completion-spark-light 0.62s ease var(--spark-delay) both
+      !important;
+  }
+
+  .bottle-slot.is-vanishing {
+    animation: bottle-fade 0.43s ease both !important;
+  }
+
+  .legend__swatch.is-lit.is-new {
+    animation: legend-light-soft 0.82s ease both !important;
   }
 }

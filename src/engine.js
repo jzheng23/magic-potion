@@ -53,6 +53,9 @@ export function canPourBottles(bottles, capacity, from, to) {
   const source = bottles[from];
   const target = bottles[to];
   if (source.length === 0) return { ok: false, reason: 'empty-source' };
+  if (isBottleComplete(source, capacity)) {
+    return { ok: false, reason: 'source-settled' };
+  }
   if (target.length >= capacity) return { ok: false, reason: 'target-full' };
 
   const virtue = topOf(source);
@@ -154,6 +157,12 @@ export function tapBottle(game, index) {
   if (game.selected === null) {
     if (game.bottles[index].length === 0) {
       return { state: game, event: { type: 'empty', bottle: index } };
+    }
+    if (isBottleComplete(game.bottles[index], game.capacity)) {
+      return {
+        state: game,
+        event: { type: 'settled-bottle', bottle: index },
+      };
     }
     const state = { ...game, selected: index };
     return {

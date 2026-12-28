@@ -17,10 +17,27 @@ import { startStaticServer } from '../../scripts/static-server.mjs';
 import { LEVELS } from '../../src/levels.js';
 import { SAVE_KEY } from '../../src/save.js';
 import { solveBottles } from '../../src/solver.js';
+import { legendMarkup } from '../../src/legend.js';
+import { VIRTUE_LIST } from '../../src/virtues.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const SCREENSHOT_DIR = join(ROOT, 'screenshots');
 const SOLUTION = solveBottles(LEVELS[0].bottles, LEVELS[0].capacity).moves;
+const MULTI_BOTTLE_LEGEND_MARKUP = legendMarkup(
+  {
+    capacity: 4,
+    bottles: VIRTUE_LIST.flatMap((virtue) => [
+      [virtue.id, virtue.id, virtue.id, virtue.id],
+      [virtue.id, virtue.id, virtue.id, virtue.id],
+    ]),
+  },
+  {
+    litCounts: new Map([
+      ['love', 1],
+      ['kindness', 2],
+    ]),
+  },
+);
 
 if (typeof WebSocket === 'undefined') {
   console.error(
@@ -442,6 +459,7 @@ async function openPage(client, {
   mobile = false,
   touch = false,
   initScript = null,
+  reducedMotion = 'no-preference',
 }) {
   const { browserContextId } = await client.send('Target.createBrowserContext');
   const { targetId } = await client.send('Target.createTarget', {
@@ -516,6 +534,13 @@ async function openPage(client, {
     },
     sessionId,
   );
+  await client.send(
+    'Emulation.setEmulatedMedia',
+    {
+      features: [{ name: 'prefers-reduced-motion', value: reducedMotion }],
+    },
+    sessionId,
+  );
   if (touch) {
     await client.send(
       'Emulation.setTouchEmulationEnabled',
@@ -540,32 +565,69 @@ async function readSave(page) {
   );
 }
 
-async function solveWithPointer(page, input = 'click') {
-  for (const [index, move] of SOLUTION.entries()) {
-    const sourceSelector = `button[data-bottle="${move.from}"]`;
-    const targetSelector = `button[data-bottle="${move.to}"]`;
-    if (input === 'tap') {
-      await page.tapSelector(sourceSelector);
-    } else {
-      await page.clickSelector(sourceSelector);
-    }
-    await page.waitFor(
-      `document.querySelector('button[data-bottle="${move.from}"]').classList.contains('is-selected')`,
-      { label: `${input} selection for move ${index + 1}` },
-    );
-    if (input === 'tap') {
-      await page.tapSelector(targetSelector);
-    } else {
-      await page.clickSelector(targetSelector);
-    }
-    await page.waitFor(
-      `document.querySelector('#move-count').textContent === '${index + 1}'`,
-      { label: `${input} pour ${index + 1}` },
+async function playSolutionMove(page, move, moveNumber, input = 'click') {
+  const sourceSelector = `button[data-bottle="${move.from}"]`;
+  const targetSelector = `button[data-bottle="${move.to}"]`;
+  await page.waitFor(
+    `(() => {
+      const bottle = document.querySelector('${sourceSelector}');
+      return Boolean(bottle) && !bottle.disabled;
+    })()`,
+    { timeout: 12000, label: `${input} source ready for move ${moveNumber}` },
+  );
+  if (input === 'tap') {
+    await page.tapSelector(sourceSelector);
+  } else {
+    await page.clickSelector(sourceSelector);
+  }
+  await page.waitFor(
+    `document.querySelector('${sourceSelector}').classList.contains('is-selected')`,
+    { label: `${input} selection for move ${moveNumber}` },
+  );
+  if (input === 'tap') {
+    await page.tapSelector(targetSelector);
+  } else {
+    await page.clickSelector(targetSelector);
+  }
+  await page.waitFor(
+    `document.querySelector('#move-count').textContent === '${moveNumber}'`,
+    { label: `${input} pour ${moveNumber}` },
+  );
+}
+
+async function waitForTurnToSettle(page, nextMove, moveNumber, input = 'click') {
+  if (!nextMove) {
+    await page.waitFor('document.querySelector("#result-dialog").open', {
+      timeout: 12000,
+      label: `win dialog after ${input} solve`,
+    });
+    return;
+  }
+  const nextSource = `button[data-bottle="${nextMove.from}"]`;
+  await page.waitFor(
+    `(() => {
+      const next = document.querySelector('${nextSource}');
+      return Boolean(next) && !next.disabled &&
+        document.querySelectorAll('#pour-layer .pour-bottle, #pour-layer .pour-stream-svg').length === 0 &&
+        document.querySelectorAll('.bottle-slot.is-completing, .bottle-slot.is-vanishing').length === 0;
+    })()`,
+    {
+      timeout: 12000,
+      label: `${input} move ${moveNumber} to finish its glow and settle`,
+    },
+  );
+}
+
+async function solveWithPointer(page, input = 'click', startIndex = 0) {
+  for (let index = startIndex; index < SOLUTION.length; index += 1) {
+    await playSolutionMove(page, SOLUTION[index], index + 1, input);
+    await waitForTurnToSettle(
+      page,
+      SOLUTION[index + 1],
+      index + 1,
+      input,
     );
   }
-  await page.waitFor('document.querySelector("#result-dialog").open', {
-    label: `win dialog after ${input} solve`,
-  });
 }
 
 let browser = null;
@@ -629,6 +691,11 @@ try {
     initScript: AUDIO_PROBE_SCRIPT,
   });
   await desktop.navigate(staticServer.url);
+  assert.equal(
+    await desktop.evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches'),
+    false,
+    'the main browser journey should exercise the full motion path',
+  );
   await desktop.waitFor('document.querySelector("#help-dialog").open', {
     label: 'first-run tutorial',
   });
@@ -661,6 +728,14 @@ try {
     await desktop.evaluate('document.querySelectorAll("#virtue-legend .legend__item").length'),
     3,
   );
+  const openingLegend = await desktop.evaluate(`(() => ({
+    lit: document.querySelectorAll('#virtue-legend .is-lit').length,
+    labels: [...document.querySelectorAll('#virtue-legend .legend__label')].map((label) => label.textContent),
+    states: [...document.querySelectorAll('#virtue-legend .legend__item')].map((item) => item.dataset.lit),
+  }))()`);
+  assert.equal(openingLegend.lit, 0, 'the legend should begin unlit');
+  assert.deepEqual(openingLegend.labels, ['Love', 'Courage', 'Kindness']);
+  assert.deepEqual(openingLegend.states, ['0', '0', '0']);
   assert.equal(await desktop.text('#move-count'), '0');
   assert.equal(await desktop.evaluate('document.querySelector("#undo-btn").disabled'), true);
   assert.equal(await desktop.evaluate('document.querySelector("#hint-btn").disabled'), false);
@@ -832,8 +907,156 @@ try {
   );
   assert.equal((await readSave(desktop)).settings.sound, true);
 
-  // Solve First Bloom by mouse.
-  await solveWithPointer(desktop, 'click');
+  // Play up to the first completed bottle and watch each stage of its send-off.
+  for (let index = 0; index < 4; index += 1) {
+    await playSolutionMove(desktop, SOLUTION[index], index + 1, 'click');
+    await waitForTurnToSettle(desktop, SOLUTION[index + 1], index + 1, 'click');
+  }
+  assert.equal(
+    await desktop.evaluate('document.querySelectorAll("#virtue-legend .is-lit").length'),
+    0,
+    'partial pours should leave every legend unlit',
+  );
+
+  // The fade can finish while a screenshot is being captured, so watch for
+  // that brief state in the page and read back what was seen once it settles.
+  await desktop.evaluate(`(() => {
+    window.__settleWatch = { vanish: null };
+    window.__settleObserver = new MutationObserver(() => {
+      const slot = document.querySelector('.bottle-slot.is-vanishing');
+      if (!slot || window.__settleWatch.vanish) return;
+      window.__settleWatch.vanish = {
+        bottle: slot.querySelector('button[data-bottle]')?.dataset.bottle ?? null,
+        animations: slot.getAnimations({ subtree: true }).map((animation) => animation.animationName).filter(Boolean),
+        probe: { ...window.__audioProbe },
+      };
+    });
+    window.__settleObserver.observe(document.querySelector('#shelf'), {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+  })()`);
+  const chimeBefore = await desktop.evaluate('window.__audioProbe');
+  await playSolutionMove(desktop, SOLUTION[4], 5, 'click');
+  await desktop.waitFor(
+    'document.querySelector(".bottle-slot.is-completing") !== null',
+    { timeout: 5000, label: 'completed bottle to begin glowing' },
+  );
+  const completing = await desktop.evaluate(`(() => {
+    const slot = document.querySelector('.bottle-slot.is-completing');
+    return {
+      bottle: slot?.querySelector('button[data-bottle]')?.dataset.bottle ?? null,
+      sparks: slot?.querySelectorAll('.completion-spark').length ?? 0,
+      halo: Boolean(slot?.querySelector('.completion-halo')),
+      animations: slot?.getAnimations({ subtree: true }).map((animation) => animation.animationName).filter(Boolean) ?? [],
+      litSwatches: document.querySelectorAll('#virtue-legend .is-lit').length,
+      probe: { ...window.__audioProbe },
+    };
+  })()`);
+  assert.equal(completing.bottle, '1', 'Courage should be the first completed bottle');
+  assert.equal(completing.sparks, 7, 'seven little sparks should drift up from the completed bottle');
+  assert.equal(completing.halo, true);
+  assert.ok(completing.animations.includes('bottle-celebrate'), 'the bottle should lift in a gentle celebration');
+  assert.ok(completing.animations.includes('completion-halo'), 'a halo should bloom around the completed bottle');
+  assert.equal(completing.litSwatches, 0, 'the legend should wait until the bottle disappears');
+  assert.ok(
+    completing.probe.oscillators >= chimeBefore.oscillators + 4,
+    'the four-note completion chime should play',
+  );
+  await delay(100);
+  const glow = await desktop.evaluate(`(() => {
+    const slot = document.querySelector('.bottle-slot.is-completing');
+    const halo = slot?.querySelector('.completion-halo');
+    const sparks = [...(slot?.querySelectorAll('.completion-spark') ?? [])];
+    return {
+      haloOpacity: halo ? Number(getComputedStyle(halo).opacity) : 0,
+      sparkOpacity: Math.max(0, ...sparks.map((spark) => Number(getComputedStyle(spark).opacity))),
+      artFilter: slot ? getComputedStyle(slot.querySelector('.bottle-art')).filter : '',
+    };
+  })()`);
+  assert.ok(glow.haloOpacity > 0.05, 'the completion halo should be visibly glowing');
+  assert.ok(glow.sparkOpacity > 0.05, 'the drifting sparkles should be visible');
+  assert.match(glow.artFilter, /drop-shadow/, 'the completed bottle should carry a coloured glow');
+  await desktop.screenshot('desktop-completion.png', 120);
+  await desktop.waitFor(
+    `(() => {
+      const legend = document.querySelector('#virtue-legend [data-virtue="courage"]');
+      return !document.querySelector('button[data-bottle="1"]') &&
+        legend?.dataset.lit === '1' && legend.classList.contains('is-complete');
+    })()`,
+    { timeout: 6000, label: 'legend to light after the bottle disappears' },
+  );
+  const vanishing = await desktop.evaluate(`(() => {
+    window.__settleObserver?.disconnect();
+    window.__settleObserver = null;
+    const captured = window.__settleWatch?.vanish ?? null;
+    window.__settleWatch = null;
+    return captured;
+  })()`);
+  assert.ok(vanishing, 'the disappearing phase should have been observed');
+  assert.equal(vanishing.bottle, '1');
+  assert.ok(vanishing.animations.includes('bottle-vanish'), 'the bottle should fade and float away');
+  assert.ok(
+    vanishing.probe.bufferSources >= completing.probe.bufferSources + 1,
+    'the soft airy vanish sound should play when the bottle fades',
+  );
+  const afterFirstSettle = await desktop.evaluate(`(() => {
+    const legend = document.querySelector('#virtue-legend [data-virtue="courage"]');
+    return {
+      bottles: document.querySelectorAll('button[data-bottle]').length,
+      numbers: [...document.querySelectorAll('.bottle-number')].map((number) => number.textContent.trim()),
+      litSwatches: document.querySelectorAll('#virtue-legend .is-lit').length,
+      newSwatch: legend?.querySelectorAll('.legend__swatch.is-new').length ?? 0,
+      label: legend?.getAttribute('aria-label'),
+      focusedBottle: document.activeElement?.dataset?.bottle ?? null,
+      message: document.querySelector('#shelf-message').textContent,
+    };
+  })()`);
+  assert.equal(afterFirstSettle.bottles, 4, 'the completed bottle should be gone from the shelf');
+  assert.deepEqual(afterFirstSettle.numbers, ['1', '2', '3', '4'], 'remaining bottles should be numbered cleanly');
+  assert.equal(afterFirstSettle.litSwatches, 1, 'only the completed virtue should be lit');
+  assert.equal(afterFirstSettle.newSwatch, 1, 'the newly lit swatch should animate');
+  assert.equal(afterFirstSettle.label, 'Courage, settled');
+  assert.equal(afterFirstSettle.focusedBottle, '2', 'focus should move to the next bottle after a settled one disappears');
+  assert.match(afterFirstSettle.message, /Courage is settled\. Its legend is now lit\./);
+  await desktop.screenshot('desktop-legend-lit.png', 160);
+
+  // Undo returns the settled bottle and dims its legend again.
+  await desktop.clickSelector('#undo-btn');
+  await desktop.waitFor(
+    `(() => {
+      const legend = document.querySelector('#virtue-legend [data-virtue="courage"]');
+      return document.querySelectorAll('button[data-bottle]').length === 5 &&
+        document.querySelector('#move-count').textContent === '4' &&
+        document.querySelectorAll('#virtue-legend .is-lit').length === 0 &&
+        legend?.dataset.lit === '0';
+    })()`,
+    { timeout: 4000, label: 'undo to bring back the bottle and dim its legend' },
+  );
+  const afterUndoSettle = await desktop.evaluate(`(() => ({
+    bottles: document.querySelectorAll('button[data-bottle]').length,
+    numbers: [...document.querySelectorAll('.bottle-number')].map((number) => number.textContent.trim()),
+    litSwatches: document.querySelectorAll('#virtue-legend .is-lit').length,
+    courageState: document.querySelector('#virtue-legend [data-virtue="courage"]').getAttribute('aria-label'),
+    settledBottleHasPotion: Boolean(document.querySelector('button[data-bottle="1"] .liquid-layer')),
+  }))()`);
+  assert.equal(afterUndoSettle.bottles, 5);
+  assert.deepEqual(afterUndoSettle.numbers, ['1', '2', '3', '4', '5']);
+  assert.equal(afterUndoSettle.litSwatches, 0);
+  assert.equal(afterUndoSettle.courageState, 'Courage, not yet settled');
+  assert.equal(afterUndoSettle.settledBottleHasPotion, true, 'undo should restore the bottle with its potion');
+
+  // Replay the completion so the rest of the solve starts from the same place.
+  await playSolutionMove(desktop, SOLUTION[4], 5, 'click');
+  await desktop.waitFor(
+    `(() => {
+      const legend = document.querySelector('#virtue-legend [data-virtue="courage"]');
+      return !document.querySelector('button[data-bottle="1"]') && legend?.dataset.lit === '1';
+    })()`,
+    { timeout: 6000, label: 'replayed completion to settle again' },
+  );
+  await solveWithPointer(desktop, 'click', 5);
   assert.equal(await desktop.text('#result-title'), 'A quiet triumph.');
   assert.match(await desktop.text('#result-copy'), /7 pours/);
   assert.equal(await desktop.text('#result-primary'), 'Next blend');
@@ -841,6 +1064,20 @@ try {
   assert.equal(await desktop.text('#result-tertiary'), 'Choose a blend');
   const afterWinSave = await readSave(desktop);
   assert.deepEqual(afterWinSave.completed, [1]);
+  const solvedLegend = await desktop.evaluate(`(() => ({
+    bottles: document.querySelectorAll('button[data-bottle]').length,
+    emptyBottles: [...document.querySelectorAll('button[data-bottle]')].filter((button) => !button.querySelector('.liquid-layer')).length,
+    items: document.querySelectorAll('#virtue-legend .legend__item').length,
+    lit: document.querySelectorAll('#virtue-legend .is-lit').length,
+    complete: document.querySelectorAll('#virtue-legend .legend__item.is-complete').length,
+    states: [...document.querySelectorAll('#virtue-legend .legend__item')].map((item) => item.dataset.lit),
+  }))()`);
+  assert.equal(solvedLegend.bottles, 2, 'only the two unused empty bottles should remain');
+  assert.equal(solvedLegend.emptyBottles, 2, 'the bottles left on the shelf should both be empty');
+  assert.equal(solvedLegend.items, 3);
+  assert.equal(solvedLegend.lit, 3, 'all three legends should be lit');
+  assert.equal(solvedLegend.complete, 3);
+  assert.deepEqual(solvedLegend.states, ['1', '1', '1']);
   await delay(350);
   await desktop.screenshot('desktop-win.png', 0);
 
@@ -853,6 +1090,11 @@ try {
   assert.equal(await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'), 5);
   assert.equal((await readSave(desktop)).lastLevelId, 2);
   assert.equal(await desktop.text('#move-count'), '0');
+  assert.equal(
+    await desktop.evaluate('document.querySelectorAll("#virtue-legend .is-lit").length'),
+    0,
+    'a new blend should begin with every legend unlit again',
+  );
 
   // Reload: progress, tutorial-seen and last blend persist.
   await desktop.navigate(staticServer.url);
@@ -860,6 +1102,7 @@ try {
   assert.equal(await desktop.evaluate('document.querySelector("#help-dialog").open'), false);
   assert.deepEqual((await readSave(desktop)).completed, [1]);
   assert.equal((await readSave(desktop)).settings.sound, true);
+  assert.equal(await desktop.evaluate('document.querySelectorAll("#virtue-legend .is-lit").length'), 0);
 
   // Level picker: sequential unlocking and completion state.
   await desktop.clickSelector('#levels-btn');
@@ -980,6 +1223,11 @@ try {
   assert.equal(await desktop.text('#level-eyebrow'), 'Blend 20 of 20 · Moonlit');
   assert.equal(await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'), 10);
   assert.equal(await desktop.evaluate('document.querySelectorAll("#virtue-legend .legend__item").length'), 8);
+  assert.equal(
+    await desktop.evaluate('document.querySelectorAll("#virtue-legend .is-lit").length'),
+    0,
+    'the final blend should also begin with every legend unlit',
+  );
   const finalShape = await desktop.evaluate(`(() => {
     const rows = [...document.querySelectorAll('.shelf-row')].map((row) => row.querySelectorAll('button[data-bottle]').length);
     return { rows, horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth };
@@ -1156,9 +1404,29 @@ try {
 
   await solveWithPointer(phone, 'tap');
   const phoneAudio = await phone.evaluate('window.__audioProbe');
+  const phoneSolved = await phone.evaluate(`(() => ({
+    bottles: document.querySelectorAll('button[data-bottle]').length,
+    emptyBottles: [...document.querySelectorAll('button[data-bottle]')].filter((button) => !button.querySelector('.liquid-layer')).length,
+    legendItems: document.querySelectorAll('#virtue-legend .legend__item').length,
+    litSwatches: document.querySelectorAll('#virtue-legend .is-lit').length,
+    completeLegends: document.querySelectorAll('#virtue-legend .legend__item.is-complete').length,
+    labels: [...document.querySelectorAll('#virtue-legend .legend__label')].map((label) => label.textContent),
+  }))()`);
+  assert.equal(phoneSolved.bottles, 2, 'two empty bottles should remain after the touch solve');
+  assert.equal(phoneSolved.emptyBottles, 2, 'every completed bottle should disappear, leaving both empties');
+  assert.equal(phoneSolved.legendItems, 3);
+  assert.equal(phoneSolved.litSwatches, 3, 'all legends should be lit on touch after the send-offs');
+  assert.equal(phoneSolved.completeLegends, 3);
+  assert.deepEqual(phoneSolved.labels, ['Love', 'Courage', 'Kindness']);
   assert.ok(phoneAudio.contexts >= 1, 'touch play should have an AudioContext');
-  assert.ok(phoneAudio.bufferSources >= SOLUTION.length, 'every touch pour should play the bundled clip');
-  assert.equal(phoneAudio.oscillators, 0, 'touch pours should not synthesize tones');
+  assert.ok(
+    phoneAudio.bufferSources >= SOLUTION.length + 3,
+    'every touch pour should play the bundled clip and each vanish should play its soft breath',
+  );
+  assert.ok(
+    phoneAudio.oscillators >= 12,
+    'three completed bottles should each play the four-note completion chime',
+  );
   assert.equal(await phone.text('#result-title'), 'A quiet triumph.');
   assert.equal(await phone.text('#result-primary'), 'Next blend');
   await delay(350);
@@ -1167,6 +1435,11 @@ try {
   await phone.waitFor(
     'document.querySelector("#level-title").textContent === "Morning Dew"',
     { label: 'phone next blend opens' },
+  );
+  assert.equal(
+    await phone.evaluate('document.querySelectorAll("#virtue-legend .is-lit").length'),
+    0,
+    'the next phone blend should begin unlit',
   );
 
   await phone.tapSelector('#pause-btn');
@@ -1199,10 +1472,12 @@ try {
     rows: [...document.querySelectorAll('.shelf-row')].map((row) => row.querySelectorAll('button[data-bottle]').length),
     buttons: document.querySelectorAll('button[data-bottle]').length,
     legend: document.querySelectorAll('#virtue-legend .legend__item').length,
+    legendLit: document.querySelectorAll('#virtue-legend .legend__item.is-lit, #virtue-legend .legend__swatch.is-lit').length,
     horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
   }))()`);
   assert.equal(phoneFinal.buttons, 10);
   assert.equal(phoneFinal.legend, 8);
+  assert.equal(phoneFinal.legendLit, 0);
   assert.deepEqual(phoneFinal.rows, [5, 5]);
   assert.equal(phoneFinal.horizontalOverflow, false);
   await phone.screenshot('phone-final-level.png', 250);
@@ -1309,17 +1584,137 @@ try {
   const narrowFinal = await narrow.evaluate(`(() => ({
     rows: [...document.querySelectorAll('.shelf-row')].map((row) => row.querySelectorAll('button[data-bottle]').length),
     buttons: document.querySelectorAll('button[data-bottle]').length,
+    litSwatches: document.querySelectorAll('#virtue-legend .is-lit').length,
     horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
   }))()`);
   assert.equal(narrowFinal.buttons, 10);
+  assert.equal(narrowFinal.litSwatches, 0, 'the final blend starts unlit at 320px too');
   assert.deepEqual(narrowFinal.rows, [5, 5]);
   assert.equal(narrowFinal.horizontalOverflow, false);
   await narrow.screenshot('phone-320-final.png', 250);
+
+  // The current blends need one bottle per colour. Stress the shared-label
+  // legend with a synthetic two-bottle-per-virtue blend on this narrow shelf.
+  await narrow.evaluate(`(() => {
+    const legend = document.querySelector('#virtue-legend');
+    legend.innerHTML = ${JSON.stringify(MULTI_BOTTLE_LEGEND_MARKUP)};
+    legend.classList.add('legend--dense');
+  })()`);
+  const sharedLegend = await narrow.evaluate(`(() => {
+    const legend = document.querySelector('#virtue-legend');
+    const love = legend.querySelector('[data-virtue="love"]');
+    const kindness = legend.querySelector('[data-virtue="kindness"]');
+    return {
+      groups: legend.querySelectorAll('.legend__item').length,
+      swatches: legend.querySelectorAll('.legend__swatch').length,
+      loveSwatches: love?.querySelectorAll('.legend__swatch').length,
+      loveLabels: love?.querySelectorAll('.legend__label').length,
+      loveLabel: love?.querySelector('.legend__label')?.textContent,
+      loveLit: love?.querySelectorAll('.legend__swatch.is-lit').length,
+      loveAria: love?.getAttribute('aria-label'),
+      kindnessLit: kindness?.querySelectorAll('.legend__swatch.is-lit').length,
+      horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
+    };
+  })()`);
+  assert.equal(sharedLegend.groups, 8, 'eight colours should make eight legend entries');
+  assert.equal(sharedLegend.swatches, 16, 'two bottles per colour should make two swatches each');
+  assert.equal(sharedLegend.loveSwatches, 2);
+  assert.equal(sharedLegend.loveLabels, 1, 'the colour name should appear once beside both swatches');
+  assert.equal(sharedLegend.loveLabel, 'Love');
+  assert.equal(sharedLegend.loveLit, 1, 'only the first Love bottle should be lit');
+  assert.equal(sharedLegend.loveAria, 'Love, 1 of 2 bottles settled');
+  assert.equal(sharedLegend.kindnessLit, 2, 'both Kindness swatches should light for two bottles');
+  assert.equal(sharedLegend.horizontalOverflow, false, 'the shared-label legend should wrap without overflow');
+
   assertLocalRequests(narrow, staticServer.url, '320px page');
   assert.deepEqual(narrow.pageErrors, [], '320px page has no console errors');
   await narrow.close();
   console.log(
     '  ✓ phone 320×640 — tutorial, picker, pause, unlock-all, final two-row shelf, no overflow',
+  );
+
+  // ============================================================
+  // Reduced motion: settling stays visible without travel or scale
+  // ============================================================
+  const calm = await openPage(client, {
+    width: 1000,
+    height: 760,
+    initScript: AUDIO_PROBE_SCRIPT,
+    reducedMotion: 'reduce',
+  });
+  await calm.navigate(staticServer.url);
+  await calm.waitFor('document.querySelector("#help-dialog").open', {
+    label: 'reduced-motion tutorial',
+  });
+  await calm.clickSelector('#help-primary');
+  await calm.waitFor('!document.querySelector("#help-dialog").open', {
+    label: 'reduced-motion tutorial dismissed',
+  });
+  assert.equal(
+    await calm.evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches'),
+    true,
+    'the calm page should emulate reduced motion',
+  );
+
+  for (let index = 0; index < 4; index += 1) {
+    await playSolutionMove(calm, SOLUTION[index], index + 1, 'click');
+    await waitForTurnToSettle(calm, SOLUTION[index + 1], index + 1, 'click');
+  }
+  await playSolutionMove(calm, SOLUTION[4], 5, 'click');
+  await calm.waitFor(
+    'document.querySelector(".bottle-slot.is-completing") !== null',
+    { timeout: 5000, label: 'reduced-motion completion glow' },
+  );
+  const calmCompleting = await calm.evaluate(`(() => {
+    const slot = document.querySelector('.bottle-slot.is-completing');
+    const names = (element) => element ? element.getAnimations().map((animation) => animation.animationName) : [];
+    return {
+      button: names(slot.querySelector('.bottle-btn')),
+      art: names(slot.querySelector('.bottle-art')),
+      halo: names(slot.querySelector('.completion-halo')),
+      sparks: names(slot.querySelector('.completion-spark')),
+    };
+  })()`);
+  assert.deepEqual(calmCompleting.button, [], 'reduced motion should not lift or sway the bottle');
+  assert.ok(calmCompleting.art.includes('completion-glow'), 'the bottle should still glow softly');
+  assert.ok(calmCompleting.halo.includes('completion-halo-light'), 'the halo should fade rather than expand');
+  assert.ok(calmCompleting.sparks.includes('completion-spark-light'), 'the sparkles should twinkle in place');
+  await delay(120);
+  const calmGlow = await calm.evaluate(`(() => {
+    const slot = document.querySelector('.bottle-slot.is-completing');
+    const halo = slot?.querySelector('.completion-halo');
+    const sparks = [...(slot?.querySelectorAll('.completion-spark') ?? [])];
+    return {
+      haloOpacity: halo ? Number(getComputedStyle(halo).opacity) : 0,
+      sparkOpacity: Math.max(0, ...sparks.map((spark) => Number(getComputedStyle(spark).opacity))),
+    };
+  })()`);
+  assert.ok(calmGlow.haloOpacity > 0.05, 'reduced motion should still show the soft halo');
+  assert.ok(calmGlow.sparkOpacity > 0.05, 'reduced motion should still show softly twinkling sparkles');
+
+  await calm.waitFor(
+    'document.querySelector(".bottle-slot.is-vanishing") !== null',
+    { timeout: 4000, label: 'reduced-motion bottle fade' },
+  );
+  const calmVanish = await calm.evaluate(`(() => {
+    const slot = document.querySelector('.bottle-slot.is-vanishing');
+    return {
+      names: slot.getAnimations({ subtree: true }).map((animation) => animation.animationName),
+      transform: getComputedStyle(slot).transform,
+    };
+  })()`);
+  assert.ok(calmVanish.names.includes('bottle-fade'), 'the bottle should fade without travelling');
+  assert.equal(calmVanish.transform, 'none', 'the vanishing bottle should not move or scale');
+  await calm.waitFor(
+    `!document.querySelector('button[data-bottle="1"]') &&
+      document.querySelector('#virtue-legend [data-virtue="courage"]')?.dataset.lit === '1'`,
+    { timeout: 4000, label: 'reduced-motion legend lighting' },
+  );
+  assertLocalRequests(calm, staticServer.url, 'reduced-motion page');
+  assert.deepEqual(calm.pageErrors, [], 'reduced-motion page has no console errors');
+  await calm.close();
+  console.log(
+    '  ✓ reduced motion — glow, twinkle, fade and legend still mark completion without travel',
   );
 
   // ============================================================
