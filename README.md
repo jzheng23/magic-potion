@@ -35,6 +35,8 @@ npm test                 # 36 unit tests
 npm run test:browser     # six Chrome/Edge checks; needs Node.js 22+
 ```
 
+Set `MAGIC_POTION_URL` to run the browser checks against a deployed copy.
+
 ## Credits
 
 - Created by **Jian Zheng**. Made with **[DeepSeek](https://www.deepseek.com/)**.

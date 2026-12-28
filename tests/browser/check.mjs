@@ -646,7 +646,12 @@ try {
   }
 
   await mkdir(SCREENSHOT_DIR, { recursive: true });
-  staticServer = await startStaticServer({ root: ROOT, port: 0 });
+  staticServer = process.env.MAGIC_POTION_URL
+    ? {
+        url: process.env.MAGIC_POTION_URL.replace(/\/+$/, ''),
+        close: async () => {},
+      }
+    : await startStaticServer({ root: ROOT, port: 0 });
   profileDir = await mkdtemp(join(tmpdir(), 'magic-potion-browser-'));
   const debugPort = await getFreePort();
 
