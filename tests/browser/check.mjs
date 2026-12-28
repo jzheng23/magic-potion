@@ -727,7 +727,7 @@ try {
     'the moved bottle should span the target mouth',
   );
   assert.ok(staging.travelingTop < staging.targetTop, 'the moved bottle should hover above the target');
-  await delay(70);
+  await delay(300);
   await desktop.screenshot('desktop-pour.png', 0);
 
   await desktop.waitFor(
@@ -919,11 +919,11 @@ try {
     { timeout: 5000, label: 'pour clip metadata to load' },
   );
   const clipDuration = await soundTest.evaluate('document.querySelector("audio").duration');
-  assert.ok(clipDuration > 1.5 && clipDuration < 1.7, 'pour clip should be the trimmed first take');
+  assert.ok(clipDuration > 0.95 && clipDuration < 1.1, 'pour clip should be the 1.02 s first take');
   assertLocalRequests(soundTest, staticServer.url, 'sound-test page');
   assert.deepEqual(soundTest.pageErrors, [], 'sound-test page has no console errors');
   await soundTest.close();
-  console.log('  ✓ sound-test page — single bundled pour clip plays and loads (1.58s)');
+  console.log('  ✓ sound-test page — single bundled pour clip plays and loads (1.02s)');
 
   console.log('Browser checks passed. Screenshots saved in screenshots/.');
 } catch (error) {

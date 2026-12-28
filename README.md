@@ -23,7 +23,8 @@ Or pass a port: `node scripts/serve.mjs 4310`. Any static file server works; ES 
 - It pours only if the second bottle is empty or its top potion has the same color and mark. The pour moves as many matching drops as fit.
 - Each of the five bottles holds four drops. First Bloom has a shortest solution of **seven pours**.
 - Every successful pour lifts the source bottle over its destination, tips it to pour a short colored stream down into the target, then glides it back to its slot.
-- Each pour plays the same bundled recording: the first take of IENBA's *Pour Water Into Glass*, trimmed to 1.58 s, faded and lowered 2 dB. A small local MP3 plays through Web Audio, with no runtime network request.
+- Each pour plays the same bundled recording: the first take of IENBA's *Pour Water Into Glass*, trimmed to 1.02 s with a 10 ms fade-in and a 120 ms fade-out, and lowered 2 dB. A small local MP3 plays through Web Audio, with no runtime network request.
+- The pour hold and the result card are paced so the one-second recording finishes with the motion.
 - **Undo** steps back one pour; **Restart** returns the shelf to the beginning.
 - When every non-empty bottle holds one full virtue, a gentle result appears with options to blend again or admire the shelf. A full dead end is handled the same way, with undo or restart.
 - Every virtue has a fixed muted color **and** motif: Love (dusty rose, petals), Courage (soft ochre, sunburst), Kindness (sage, leaf), Power (terracotta, diamond), Politeness (dusty lavender, rings), Wisdom (river slate, star), Patience (straw, waves), Hope (sea glass, sprout). Motifs live in the legend and result artwork; the liquid inside each bottle is clean, unpatterned color.
@@ -58,7 +59,7 @@ The browser check also confirms the bundled clip loads and plays through Web Aud
 
 ## Credits
 
-- Pour sound: [“Pour Water Into Glass” by IENBA](https://freesound.org/people/IENBA/sounds/703252/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). First take only: trimmed to 0–1.58 s, faded, lowered 2 dB, and saved as a 192 kbps MP3 (~40 KB). Downloaded from Freesound's HQ MP3 preview; the original WAV requires a Freesound login.
+- Pour sound: [“Pour Water Into Glass” by IENBA](https://freesound.org/people/IENBA/sounds/703252/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). First take only: 0–1.02 s, 10 ms fade-in, 120 ms fade-out, lowered 2 dB, and saved as a 192 kbps MP3 (~26 KB). Downloaded from Freesound's HQ MP3 preview; the original WAV requires a Freesound login.
 - Artwork, UI text, and code are original to this demo. All artwork is inline SVG; motifs live in the legend and result art, not in the bottled liquid.
 
 No third-party runtime packages, external network requests, accounts, analytics, ads, tracking, or backend are included. Apart from the single CC0 pour recording, all runtime assets are original inline SVG.

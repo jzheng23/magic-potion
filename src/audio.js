@@ -2,9 +2,9 @@
  * One bundled pour recording, played through Web Audio.
  *
  * Source: IENBA, "Pour Water Into Glass" (Freesound sound 703252), released
- * under CC0 1.0. The self-hosted clip is only the first take: 0-1.58 s,
- * trimmed, faded, lowered 2 dB, and saved as a small MP3. Every pour uses this
- * same sound.
+ * under CC0 1.0. The self-hosted clip is only the first take: 0-1.02 s,
+ * trimmed, with a short fade-in and a 120 ms fade-out, lowered 2 dB, and saved
+ * as a small MP3. Every pour uses this same sound.
  *
  * Audio starts on a user gesture: the AudioContext is created up front so the
  * short local sample can be decoded before the first pour, then resumed when

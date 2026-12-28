@@ -8,10 +8,10 @@ const level = LEVELS[0];
 const sound = new SoundKit();
 const BOTTLE_MOUTH_RATIO = 12 / 204;
 const POUR_MOVE_MS = 220;
-const POUR_STREAM_MS = 300;
-const POUR_RETURN_MS = 260;
+const POUR_STREAM_MS = 600;
+const POUR_RETURN_MS = 280;
 const POUR_ANIMATION_MS = POUR_MOVE_MS + POUR_STREAM_MS + POUR_RETURN_MS;
-const RESULT_DELAY_MS = 900;
+const RESULT_DELAY_MS = 1200;
 
 const elements = {
   eyebrow: document.querySelector('#level-eyebrow'),
@@ -258,7 +258,7 @@ function handleTap(index) {
       event.count,
       sourceArtMarkup,
     );
-    sound.playPour(0.17);
+    sound.playPour(0.12);
 
     if (state.status === 'won') {
       setMessage(`Every virtue is settled. ${level.name} is complete.`);
