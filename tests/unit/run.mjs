@@ -3,6 +3,7 @@
 import './engine.test.js';
 import './solver.test.js';
 import './legend.test.js';
+import './helpers.test.js';
 import './save.test.js';
 import './reminder.test.js';
 import './content.test.js';

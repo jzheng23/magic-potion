@@ -167,13 +167,13 @@
           <div class="actions" aria-label="Shelf controls">
             <button class="btn" id="undo-btn" type="button" title="Undo the last pour (U)" disabled>
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-undo"/></svg>
-              Undo
+              <span class="btn__label">Undo<span class="action-count" id="undo-count" hidden></span></span>
             </button>
             <button class="btn" id="hint-btn" type="button" title="A small nudge (H)">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-spark"/></svg>
-              Nudge
+              <span class="btn__label">Nudge<span class="action-count" id="nudge-count" hidden></span></span>
             </button>
-            <button class="btn" id="restart-btn" type="button" title="Restart this blend (R)">
+            <button class="btn" id="restart-btn" type="button" title="Restart this blend and reset undos and nudges (R)">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-restart"/></svg>
               Restart
             </button>
@@ -188,7 +188,7 @@
         <span aria-hidden="true">·</span>
         <span>By Jian Zheng</span>
         <span aria-hidden="true">·</span>
-        <span>v0.4.0</span>
+        <span>v0.5.0</span>
         <span aria-hidden="true">·</span>
         <span>Made with DeepSeek</span>
       </footer>
@@ -239,8 +239,9 @@
         </div>
 
         <p class="help-note">
-          No clocks, lives, or scores. Undo, nudge, and restart are always free, and sound can be
-          switched off in Pause &amp; settings.
+          No clocks, lives, or scores. Restart is always free and resets your help. Undo and Nudge
+          are unavailable in Gentle and Easy blends; harder blends include a small number of each.
+          Sound can be switched off in Pause &amp; settings.
         </p>
 
         <div class="result-actions result-actions--single">

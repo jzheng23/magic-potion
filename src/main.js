@@ -10,6 +10,7 @@ import {
 import { findHint } from './solver.js';
 import { bottleSvg, resultArtSvg, lessonArtSvg } from './art.js';
 import { SoundKit } from './audio.js';
+import { createHelperBudget, spendHelper } from './helpers.js';
 import {
   countSettledVirtues,
   legendGroups,
@@ -61,7 +62,9 @@ const elements = {
   moveCount: document.querySelector('#move-count'),
   moveWord: document.querySelector('#move-word'),
   undoBtn: document.querySelector('#undo-btn'),
+  undoCount: document.querySelector('#undo-count'),
   hintBtn: document.querySelector('#hint-btn'),
+  nudgeCount: document.querySelector('#nudge-count'),
   restartBtn: document.querySelector('#restart-btn'),
   levelsBtn: document.querySelector('#levels-btn'),
   soundBtn: document.querySelector('#sound-btn'),
@@ -111,6 +114,7 @@ const app = {
   level: LEVELS[0],
   game: null,
   hint: null,
+  helpers: createHelperBudget(LEVELS[0]),
   resultTimer: null,
   pendingResult: null,
   completion: null,
@@ -304,11 +308,99 @@ function renderBottles(focusIndex) {
 
 function render(focusIndex) {
   renderBottles(focusIndex);
-  elements.undoBtn.disabled = app.game.history.length === 0;
-  elements.hintBtn.disabled =
-    app.game.status !== 'playing' || app.completion !== null;
+  syncHelperControls();
   elements.moveCount.textContent = String(app.game.moves);
   elements.moveWord.textContent = app.game.moves === 1 ? 'pour' : 'pours';
+}
+
+function helperSummary(helpers) {
+  if (helpers.undoLimit === 0) {
+    return 'Undo and Nudge are unavailable in this blend.';
+  }
+  const undoWord = helpers.undoLimit === 1 ? 'undo' : 'undos';
+  const nudgeWord = helpers.nudgeLimit === 1 ? 'nudge' : 'nudges';
+  return `You have ${helpers.undoLimit} ${undoWord} and ${helpers.nudgeLimit} ${nudgeWord} for this blend.`;
+}
+
+function helperUsesMessage(kind, left) {
+  if (left === 0) return `No ${kind}s left in this blend.`;
+  return `${left} ${kind}${left === 1 ? '' : 's'} left.`;
+}
+
+function undoUnavailableMessage() {
+  if (app.helpers.undoLimit === 0) {
+    return 'Undo is unavailable in Gentle and Easy blends.';
+  }
+  if (app.helpers.undoLeft === 0) {
+    return 'No undos left in this blend. Restart brings them back.';
+  }
+  if (app.game.history.length === 0) {
+    return 'There is nothing to undo yet.';
+  }
+  return null;
+}
+
+function nudgeUnavailableMessage() {
+  if (app.helpers.nudgeLimit === 0) {
+    return 'Nudge is unavailable in Gentle and Easy blends.';
+  }
+  if (app.helpers.nudgeLeft === 0) {
+    return 'No nudges left in this blend. Restart brings them back.';
+  }
+  return null;
+}
+
+function syncHelperControls() {
+  const { undoLeft, nudgeLeft, undoLimit, nudgeLimit } = app.helpers;
+  const undoOff = undoLimit === 0;
+  const nudgeOff = nudgeLimit === 0;
+
+  elements.undoCount.hidden = undoOff;
+  elements.nudgeCount.hidden = nudgeOff;
+  elements.undoCount.textContent = undoOff ? '' : String(undoLeft);
+  elements.nudgeCount.textContent = nudgeOff ? '' : String(nudgeLeft);
+
+  elements.undoBtn.disabled =
+    undoOff || undoLeft === 0 || app.game.history.length === 0;
+  elements.hintBtn.disabled =
+    nudgeOff ||
+    nudgeLeft === 0 ||
+    app.game.status !== 'playing' ||
+    app.completion !== null;
+
+  if (undoOff) {
+    elements.undoBtn.title = 'Undo is unavailable in Gentle and Easy blends';
+    elements.undoBtn.setAttribute(
+      'aria-label',
+      'Undo, unavailable in Gentle and Easy blends',
+    );
+  } else if (undoLeft === 0) {
+    elements.undoBtn.title = 'No undos left in this blend';
+    elements.undoBtn.setAttribute('aria-label', 'Undo, no uses left');
+  } else {
+    elements.undoBtn.title = `Undo the last pour (U) · ${undoLeft} left`;
+    elements.undoBtn.setAttribute(
+      'aria-label',
+      `Undo, ${undoLeft} ${undoLeft === 1 ? 'use' : 'uses'} left`,
+    );
+  }
+
+  if (nudgeOff) {
+    elements.hintBtn.title = 'Nudge is unavailable in Gentle and Easy blends';
+    elements.hintBtn.setAttribute(
+      'aria-label',
+      'Nudge, unavailable in Gentle and Easy blends',
+    );
+  } else if (nudgeLeft === 0) {
+    elements.hintBtn.title = 'No nudges left in this blend';
+    elements.hintBtn.setAttribute('aria-label', 'Nudge, no uses left');
+  } else {
+    elements.hintBtn.title = `A small nudge (H) · ${nudgeLeft} left`;
+    elements.hintBtn.setAttribute(
+      'aria-label',
+      `Nudge, ${nudgeLeft} ${nudgeLeft === 1 ? 'use' : 'uses'} left`,
+    );
+  }
 }
 
 function focusFirstBottle() {
@@ -509,6 +601,7 @@ function startLevel(index, { focus = 'none' } = {}) {
   app.levelIndex = index;
   app.level = LEVELS[index];
   app.game = createGame(app.level);
+  app.helpers = createHelperBudget(app.level);
   app.settled = new Set();
   app.newlyLit = null;
   app.save = setLastLevel(app.save, app.level.id);
@@ -517,7 +610,7 @@ function startLevel(index, { focus = 'none' } = {}) {
   renderIntro();
   renderLegend();
   render();
-  setMessage('Choose a bottle to lift.');
+  setMessage(`Choose a bottle to lift. ${helperSummary(app.helpers)}`);
 
   if (focus === 'title') {
     window.requestAnimationFrame(() => {
@@ -991,10 +1084,11 @@ function settleCompletedBottle(completion) {
     announce(message);
     queueResult('won', RESULT_AFTER_SETTLE_MS);
   } else if (app.game.status === 'stuck') {
-    const message = `${settledMessage} No more pours fit on this shelf. Undo, or begin again.`;
+    const message = `${settledMessage} No more pours fit on this shelf. ${
+      app.helpers.undoLeft > 0 ? 'Undo, or begin again.' : 'Restart to begin again.'
+    }`;
     setMessage(message);
     announce(message);
-    queueResult('stuck', RESULT_AFTER_SETTLE_MS);
   } else {
     setMessage(settledMessage);
     announce(settledMessage);
@@ -1072,8 +1166,13 @@ function handleTap(index) {
       setMessage(`Every virtue is settled. ${app.level.name} is complete.`);
       queueResult('won');
     } else if (state.status === 'stuck') {
-      setMessage('No more pours fit on this shelf. Undo, or begin again.');
-      queueResult('stuck');
+      setMessage(
+        `No more pours fit on this shelf. ${
+          app.helpers.undoLeft > 0
+            ? 'Undo, or begin again.'
+            : 'Restart to begin again.'
+        }`,
+      );
     } else {
       setMessage(
         `Poured ${formatDrops(event.count)} of ${getVirtueName(
@@ -1100,17 +1199,30 @@ function handleTap(index) {
 }
 
 function handleUndo() {
+  const unavailable = undoUnavailableMessage();
+  if (unavailable) {
+    setMessage(unavailable);
+    announce(unavailable);
+    return;
+  }
   clearResultTimer();
   cancelCompletionSequence({ stopEffects: true });
   clearPourEffects();
   app.hint = null;
-  if (app.game.history.length === 0) return;
-  app.game = undo(app.game).state;
+  const undone = undo(app.game);
+  if (undone.event.type !== 'undo') return;
+  app.helpers = spendHelper(app.helpers, 'undo');
+  app.game = undone.state;
   app.settled = settledBottleIndices(app.game);
   app.newlyLit = null;
   renderLegend();
   render();
-  setMessage('Last pour undone. The bottles are back as they were.');
+  const message = `Last pour undone. ${helperUsesMessage(
+    'undo',
+    app.helpers.undoLeft,
+  )}`;
+  setMessage(message);
+  announce(message);
 }
 
 function restartGame({ focusFirst = false } = {}) {
@@ -1119,11 +1231,14 @@ function restartGame({ focusFirst = false } = {}) {
   clearPourEffects();
   app.hint = null;
   app.game = createGame(app.level);
+  app.helpers = createHelperBudget(app.level);
   app.settled = new Set();
   app.newlyLit = null;
   renderLegend();
   render();
-  setMessage('A fresh start. The bottles are just as they began.');
+  setMessage(
+    `A fresh start. The bottles are just as they began. ${helperSummary(app.helpers)}`,
+  );
   if (focusFirst) {
     window.requestAnimationFrame(focusFirstBottle);
   }
@@ -1137,6 +1252,13 @@ function requestHint() {
   ) {
     return;
   }
+  const unavailable = nudgeUnavailableMessage();
+  if (unavailable) {
+    setMessage(unavailable);
+    announce(unavailable);
+    return;
+  }
+  app.helpers = spendHelper(app.helpers, 'nudge');
   clearPourEffects();
   app.hint = null;
   if (app.game.selected !== null) {
@@ -1157,9 +1279,11 @@ function requestHint() {
 
   if (hint.kind === 'unsolvable') {
     render();
-    setMessage(
-      'This shelf cannot be settled from here. Undo a pour or start again.',
-    );
+    const message =
+      app.helpers.undoLeft > 0
+        ? 'This shelf cannot be settled from here. Undo a pour or start again.'
+        : 'This shelf cannot be settled from here. Restart to begin again.';
+    setMessage(message);
     return;
   }
 

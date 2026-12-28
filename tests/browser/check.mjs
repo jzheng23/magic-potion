@@ -68,6 +68,12 @@ const FIRST_BLOOM_FOCUS_AFTER_SETTLE =
   [...FIRST_BLOOM_VISIBLE_AFTER_SETTLE].reverse().find(
     (index) => index < FIRST_COMPLETION.bottle,
   );
+const HELPER_LEVEL_INDEX = 8;
+const HELPER_LEVEL = LEVELS[HELPER_LEVEL_INDEX];
+const HELPER_SOLUTION = solveBottles(
+  HELPER_LEVEL.bottles,
+  HELPER_LEVEL.capacity,
+).moves;
 const MULTI_BOTTLE_LEGEND_MARKUP = legendMarkup(
   {
     capacity: 4,
@@ -787,8 +793,26 @@ try {
   assert.deepEqual(openingLegend.labels, ['Love', 'Courage', 'Kindness']);
   assert.deepEqual(openingLegend.states, ['0', '0', '0']);
   assert.equal(await desktop.text('#move-count'), '0');
-  assert.equal(await desktop.evaluate('document.querySelector("#undo-btn").disabled'), true);
-  assert.equal(await desktop.evaluate('document.querySelector("#hint-btn").disabled'), false);
+  const openingHelpers = await desktop.evaluate(`(() => ({
+    undoDisabled: document.querySelector('#undo-btn').disabled,
+    nudgeDisabled: document.querySelector('#hint-btn').disabled,
+    undoLabel: document.querySelector('#undo-btn').getAttribute('aria-label'),
+    nudgeLabel: document.querySelector('#hint-btn').getAttribute('aria-label'),
+    undoTitle: document.querySelector('#undo-btn').title,
+    nudgeTitle: document.querySelector('#hint-btn').title,
+    undoCountHidden: document.querySelector('#undo-count').hidden,
+    nudgeCountHidden: document.querySelector('#nudge-count').hidden,
+    message: document.querySelector('#shelf-message').textContent,
+  }))()`);
+  assert.equal(openingHelpers.undoDisabled, true, 'Gentle blends should disable undo');
+  assert.equal(openingHelpers.nudgeDisabled, true, 'Gentle blends should disable nudge');
+  assert.match(openingHelpers.undoLabel, /unavailable in Gentle and Easy blends/);
+  assert.match(openingHelpers.nudgeLabel, /unavailable in Gentle and Easy blends/);
+  assert.match(openingHelpers.undoTitle, /unavailable/);
+  assert.match(openingHelpers.nudgeTitle, /unavailable/);
+  assert.equal(openingHelpers.undoCountHidden, true);
+  assert.equal(openingHelpers.nudgeCountHidden, true);
+  assert.match(openingHelpers.message, /Undo and Nudge are unavailable in this blend/);
   assert.equal(await desktop.overflowsHorizontally(), false, 'desktop has no horizontal overflow');
 
   const firstLevelShape = await desktop.evaluate(`(() => {
@@ -835,7 +859,7 @@ try {
   );
   await desktop.screenshot('desktop-start.png', 100);
 
-  // First legal pour: moving bottle, stream, sound, then mismatch and undo.
+  // First legal pour: moving bottle, stream, sound, then mismatch and restart.
   await desktop.clickSelector('button[data-bottle="0"]');
   await desktop.clickSelector('button[data-bottle="3"]');
   await desktop.waitFor(
@@ -847,11 +871,14 @@ try {
     const traveling = layer.querySelector('.pour-bottle');
     const streams = [...layer.querySelectorAll('.pour-stream-svg')];
     const paths = streams.flatMap((stream) => [...stream.querySelectorAll('.pour-stream')]);
+    const drainTiming = traveling?.querySelector('.pour-bottle__art--remaining')
+      ?.getAnimations()[0]?.effect?.getTiming();
     return {
       travelingBottles: layer.querySelectorAll('.pour-bottle').length,
       travelingHasArt: Boolean(traveling?.querySelector('.bottle-art')),
       fullLayers: traveling?.querySelectorAll('.pour-bottle__art--full .liquid-layer').length ?? 0,
       remainingLayers: traveling?.querySelectorAll('.pour-bottle__art--remaining .liquid-layer').length ?? 0,
+      drainEndMs: drainTiming ? drainTiming.delay + drainTiming.duration : null,
       streams: streams.length,
       paths: paths.length,
       lengths: paths.map((path) => path.getTotalLength()),
@@ -865,6 +892,10 @@ try {
   assert.equal(pourFx.travelingHasArt, true);
   assert.equal(pourFx.fullLayers, 4, 'the traveling bottle starts with the full pre-pour potion');
   assert.equal(pourFx.remainingLayers, 2, 'its second layer holds only the potion left behind');
+  assert.ok(
+    pourFx.drainEndMs > 0 && pourFx.drainEndMs < 820,
+    'the old bottle should finish draining before its return trip begins',
+  );
   assert.equal(pourFx.streams, 1, 'one vertical pour stream should be on screen');
   assert.equal(pourFx.paths, 3, 'the stream has halo, body and shine layers');
   assert.ok(pourFx.lengths.every((length) => length > 0));
@@ -918,18 +949,18 @@ try {
     return {
       fullOpacity: Number(getComputedStyle(full).opacity),
       remainingOpacity: Number(getComputedStyle(remaining).opacity),
-      motionTime: traveling.getAnimations()[0]?.currentTime ?? Infinity,
       sourceAway: document.querySelector('button[data-bottle="0"]').classList.contains('is-source-away'),
     };
   })()`);
   assert.ok(drained.fullOpacity <= 0.01, 'the poured color should be gone from the traveling source');
   assert.ok(drained.remainingOpacity >= 0.99, 'the remaining potion should now be visible in it');
-  assert.ok(
-    drained.motionTime < 820,
-    'the source should show only its remaining potion before the bottle starts back',
-  );
   assert.equal(drained.sourceAway, true, 'the return trip has not started yet');
   await desktop.screenshot('desktop-pour.png', 40);
+  assert.equal(
+    await desktop.evaluate('document.querySelector("#undo-btn").disabled'),
+    true,
+    'a pour must not unlock undo on an easy blend',
+  );
 
   await desktop.waitFor(
     'document.querySelectorAll("#pour-layer .pour-bottle").length === 0 && !document.querySelector("button[data-bottle=\\"0\\"]").classList.contains("is-source-away")',
@@ -950,13 +981,29 @@ try {
     { label: 'mismatched bottle set back down' },
   );
 
-  await desktop.clickSelector('#undo-btn');
+  await desktop.pressKey('u', 'KeyU', 85, { text: 'u' });
+  await desktop.waitFor(
+    `document.querySelector('#shelf-message').textContent.includes('Undo is unavailable in Gentle and Easy blends.')`,
+    { label: 'easy blend explains that undo is unavailable' },
+  );
+  assert.equal(await desktop.text('#move-count'), '1', 'the disabled undo should not alter the pour count');
+  await desktop.clickSelector('#restart-btn');
   await desktop.waitFor(
     'document.querySelector("#move-count").textContent === "0"',
-    { label: 'undo restores move count' },
+    { label: 'restart restores move count' },
   );
-  assert.match(await desktop.text('#shelf-message'), /undone/);
+  assert.match(await desktop.text('#shelf-message'), /A fresh start/);
   assert.equal(await desktop.evaluate('document.querySelector("#undo-btn").disabled'), true);
+  await desktop.pressKey('h', 'KeyH', 72, { text: 'h' });
+  await desktop.waitFor(
+    `document.querySelector('#shelf-message').textContent.includes('Nudge is unavailable in Gentle and Easy blends.')`,
+    { label: 'easy blend explains that nudge is unavailable' },
+  );
+  assert.equal(
+    await desktop.evaluate('document.querySelectorAll(".bottle-btn.is-hint-from, .bottle-btn.is-hint-to").length'),
+    0,
+    'an unavailable nudge should not highlight a move',
+  );
 
   // Sound toggle: muted pours stay silent.
   const soundsBeforeMute = await desktop.evaluate('window.__audioProbe.bufferSources');
@@ -977,10 +1024,10 @@ try {
     soundsBeforeMute,
     'a muted pour should not schedule a sound',
   );
-  await desktop.clickSelector('#undo-btn');
+  await desktop.clickSelector('#restart-btn');
   await desktop.waitFor(
     'document.querySelector("#move-count").textContent === "0"',
-    { label: 'undo after muted pour' },
+    { label: 'restart after muted pour' },
   );
   await desktop.clickSelector('#sound-btn');
   await desktop.waitFor(
@@ -1124,51 +1171,6 @@ try {
   );
   await desktop.screenshot('desktop-legend-lit.png', 160);
 
-  // Undo returns the settled bottle and dims its legend again.
-  await desktop.clickSelector('#undo-btn');
-  await desktop.waitFor(
-    `(() => {
-      const legend = document.querySelector('#virtue-legend [data-virtue="${FIRST_COMPLETION.virtueId}"]');
-      return document.querySelectorAll('button[data-bottle]').length === ${FIRST_BLOOM_BOTTLES} &&
-        document.querySelector('#move-count').textContent === '${FIRST_COMPLETION.moveIndex - 1}' &&
-        document.querySelectorAll('#virtue-legend .is-lit').length === 0 &&
-        legend?.dataset.lit === '0';
-    })()`,
-    { timeout: 4000, label: 'undo to bring back the bottle and dim its legend' },
-  );
-  const afterUndoSettle = await desktop.evaluate(`(() => ({
-    bottles: document.querySelectorAll('button[data-bottle]').length,
-    numbers: [...document.querySelectorAll('.bottle-number')].map((number) => number.textContent.trim()),
-    litSwatches: document.querySelectorAll('#virtue-legend .is-lit').length,
-    virtueState: document.querySelector('#virtue-legend [data-virtue="${FIRST_COMPLETION.virtueId}"]').getAttribute('aria-label'),
-    settledBottleHasPotion: Boolean(document.querySelector('button[data-bottle="${FIRST_COMPLETION.bottle}"] .liquid-layer')),
-  }))()`);
-  assert.equal(afterUndoSettle.bottles, FIRST_BLOOM_BOTTLES);
-  assert.deepEqual(
-    afterUndoSettle.numbers,
-    Array.from({ length: FIRST_BLOOM_BOTTLES }, (_, index) => String(index + 1)),
-  );
-  assert.equal(afterUndoSettle.litSwatches, 0);
-  assert.equal(
-    afterUndoSettle.virtueState,
-    `${FIRST_COMPLETION_VIRTUE.name}, not yet settled`,
-  );
-  assert.equal(afterUndoSettle.settledBottleHasPotion, true, 'undo should restore the bottle with its potion');
-
-  // Replay the completion so the rest of the solve starts from the same place.
-  await playSolutionMove(
-    desktop,
-    SOLUTION[FIRST_COMPLETION.moveIndex - 1],
-    FIRST_COMPLETION.moveIndex,
-    'click',
-  );
-  await desktop.waitFor(
-    `(() => {
-      const legend = document.querySelector('#virtue-legend [data-virtue="${FIRST_COMPLETION.virtueId}"]');
-      return !document.querySelector('button[data-bottle="${FIRST_COMPLETION.bottle}"]') && legend?.dataset.lit === '1';
-    })()`,
-    { timeout: 6000, label: 'replayed completion to settle again' },
-  );
   await solveWithPointer(desktop, 'click', FIRST_COMPLETION.moveIndex);
   assert.equal(await desktop.text('#result-title'), 'A quiet triumph.');
   assert.match(
@@ -1766,13 +1768,21 @@ try {
     rows: [...document.querySelectorAll('.shelf-row')].map((row) => row.querySelectorAll('button[data-bottle]').length),
     buttons: document.querySelectorAll('button[data-bottle]').length,
     litSwatches: document.querySelectorAll('#virtue-legend .is-lit').length,
+    undoCount: document.querySelector('#undo-count').textContent,
+    nudgeCount: document.querySelector('#nudge-count').textContent,
+    actionsFit: [...document.querySelectorAll('.actions .btn')].every((button) => button.scrollWidth <= button.clientWidth + 1),
     horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
   }))()`);
   assert.equal(narrowFinal.buttons, LEVELS[19].bottles.length);
   assert.equal(narrowFinal.litSwatches, 0, 'the final blend starts unlit at 320px too');
+  assert.equal(narrowFinal.undoCount, '5');
+  assert.equal(narrowFinal.nudgeCount, '3');
+  assert.equal(narrowFinal.actionsFit, true, 'the count badges should fit inside the 320px action buttons');
   assert.deepEqual(narrowFinal.rows, [5, 4]);
   assert.equal(narrowFinal.horizontalOverflow, false);
   await narrow.screenshot('phone-320-final.png', 250);
+  await narrow.scrollIntoView('.actions');
+  await narrow.screenshot('phone-320-helpers.png', 150);
 
   // The current blends need one bottle per colour. Stress the shared-label
   // legend with a synthetic two-bottle-per-virtue blend on this narrow shelf.
@@ -1812,6 +1822,179 @@ try {
   await narrow.close();
   console.log(
     '  ✓ phone 320×640 — tutorial, picker, pause, unlock-all, final two-row shelf, no overflow',
+  );
+
+  // ============================================================
+  // Help budgets on a harder blend
+  // ============================================================
+  const helperPage = await openPage(client, {
+    width: 1200,
+    height: 800,
+    initScript: AUDIO_PROBE_SCRIPT,
+  });
+  await helperPage.navigate(staticServer.url);
+  await helperPage.waitFor('document.querySelector("#help-dialog").open', {
+    label: 'helper-page tutorial',
+  });
+  await helperPage.clickSelector('#help-primary');
+  await helperPage.waitFor('!document.querySelector("#help-dialog").open', {
+    label: 'helper-page tutorial dismissed',
+  });
+  await helperPage.clickSelector('#levels-btn');
+  await helperPage.waitFor('document.querySelector("#levels-dialog").open', {
+    label: 'helper picker open',
+  });
+  await helperPage.waitFor(
+    `[...document.querySelector('#levels-dialog').getAnimations()].every((animation) => animation.playState === 'finished')`,
+    { timeout: 2000, label: 'helper picker opening animation to finish' },
+  );
+  await helperPage.clickSelector('#levels-unlock');
+  await helperPage.waitFor(
+    'document.querySelectorAll(".level-card:not(:disabled)").length === 20',
+    { label: 'all blends opened for the helper-level check' },
+  );
+  await helperPage.clickSelector(
+    `button[data-level-index="${HELPER_LEVEL_INDEX}"]`,
+  );
+  await helperPage.waitFor(
+    `document.querySelector('#level-title').textContent === ${JSON.stringify(HELPER_LEVEL.name)}`,
+    { label: 'harder helper level opens' },
+  );
+
+  const helperOpening = await helperPage.evaluate(`(() => ({
+    undoCount: document.querySelector('#undo-count').textContent,
+    nudgeCount: document.querySelector('#nudge-count').textContent,
+    undoCountHidden: document.querySelector('#undo-count').hidden,
+    nudgeCountHidden: document.querySelector('#nudge-count').hidden,
+    undoDisabled: document.querySelector('#undo-btn').disabled,
+    nudgeDisabled: document.querySelector('#hint-btn').disabled,
+    undoLabel: document.querySelector('#undo-btn').getAttribute('aria-label'),
+    nudgeLabel: document.querySelector('#hint-btn').getAttribute('aria-label'),
+    message: document.querySelector('#shelf-message').textContent,
+  }))()`);
+  assert.equal(helperOpening.undoCount, '2');
+  assert.equal(helperOpening.nudgeCount, '1');
+  assert.equal(helperOpening.undoCountHidden, false);
+  assert.equal(helperOpening.nudgeCountHidden, false);
+  assert.equal(helperOpening.undoDisabled, true, 'undo waits for a pour to undo');
+  assert.equal(helperOpening.nudgeDisabled, false);
+  assert.equal(helperOpening.undoLabel, 'Undo, 2 uses left');
+  assert.equal(helperOpening.nudgeLabel, 'Nudge, 1 use left');
+  assert.equal(
+    helperOpening.message,
+    'Choose a bottle to lift. You have 2 undos and 1 nudge for this blend.',
+  );
+  await helperPage.scrollIntoView('.actions');
+  await helperPage.screenshot('desktop-helpers.png', 200);
+
+  // One nudge, then its budget is gone.
+  await helperPage.clickSelector('#hint-btn');
+  await helperPage.waitFor(
+    `document.querySelectorAll('.bottle-btn.is-hint-from').length === 1 &&
+      document.querySelectorAll('.bottle-btn.is-hint-to').length === 1 &&
+      document.querySelector('#nudge-count').textContent === '0'`,
+    { timeout: 8000, label: 'nudge highlights a move and spends its only use' },
+  );
+  const nudgeSpent = await helperPage.evaluate(`(() => ({
+    nudgeCount: document.querySelector('#nudge-count').textContent,
+    nudgeDisabled: document.querySelector('#hint-btn').disabled,
+    nudgeLabel: document.querySelector('#hint-btn').getAttribute('aria-label'),
+    undoCount: document.querySelector('#undo-count').textContent,
+    message: document.querySelector('#shelf-message').textContent,
+  }))()`);
+  assert.equal(nudgeSpent.nudgeCount, '0');
+  assert.equal(nudgeSpent.nudgeDisabled, true);
+  assert.equal(nudgeSpent.nudgeLabel, 'Nudge, no uses left');
+  assert.equal(nudgeSpent.undoCount, '2', 'a nudge should not consume undo');
+  assert.match(nudgeSpent.message, /A small nudge/);
+
+  await helperPage.pressKey('h', 'KeyH', 72, { text: 'h' });
+  await helperPage.waitFor(
+    `document.querySelector('#shelf-message').textContent === 'No nudges left in this blend. Restart brings them back.'`,
+    { label: 'spent nudge shortcut explains the limit' },
+  );
+  assert.equal(await helperPage.text('#nudge-count'), '0');
+
+  // First undo consumes one of two uses and restores the original state.
+  await playSolutionMove(helperPage, HELPER_SOLUTION[0], 1, 'click');
+  await waitForTurnToSettle(helperPage, HELPER_SOLUTION[1], 1, 'click');
+  assert.equal(
+    await helperPage.evaluate('document.querySelector("#undo-btn").disabled'),
+    false,
+    'undo becomes available once there is a pour and a remaining use',
+  );
+  await helperPage.clickSelector('#undo-btn');
+  await helperPage.waitFor(
+    `document.querySelector('#move-count').textContent === '0' &&
+      document.querySelector('#undo-count').textContent === '1'`,
+    { label: 'first undo spends one use' },
+  );
+  const firstUndo = await helperPage.evaluate(`(() => ({
+    undoCount: document.querySelector('#undo-count').textContent,
+    undoDisabled: document.querySelector('#undo-btn').disabled,
+    undoLabel: document.querySelector('#undo-btn').getAttribute('aria-label'),
+    message: document.querySelector('#shelf-message').textContent,
+  }))()`);
+  assert.equal(firstUndo.undoCount, '1');
+  assert.equal(firstUndo.undoDisabled, true, 'with no history the next undo waits for another pour');
+  assert.equal(firstUndo.undoLabel, 'Undo, 1 use left');
+  assert.equal(firstUndo.message, 'Last pour undone. 1 undo left.');
+
+  // Second undo spends the last use.
+  await playSolutionMove(helperPage, HELPER_SOLUTION[0], 1, 'click');
+  await waitForTurnToSettle(helperPage, HELPER_SOLUTION[1], 1, 'click');
+  await helperPage.clickSelector('#undo-btn');
+  await helperPage.waitFor(
+    `document.querySelector('#move-count').textContent === '0' &&
+      document.querySelector('#undo-count').textContent === '0'`,
+    { label: 'second undo exhausts the undo budget' },
+  );
+  const secondUndo = await helperPage.evaluate(`(() => ({
+    undoDisabled: document.querySelector('#undo-btn').disabled,
+    undoLabel: document.querySelector('#undo-btn').getAttribute('aria-label'),
+    message: document.querySelector('#shelf-message').textContent,
+  }))()`);
+  assert.equal(secondUndo.undoDisabled, true);
+  assert.equal(secondUndo.undoLabel, 'Undo, no uses left');
+  assert.equal(secondUndo.message, 'Last pour undone. No undos left in this blend.');
+
+  // The keyboard shortcut respects the exhausted budget.
+  await playSolutionMove(helperPage, HELPER_SOLUTION[0], 1, 'click');
+  await waitForTurnToSettle(helperPage, HELPER_SOLUTION[1], 1, 'click');
+  await helperPage.pressKey('u', 'KeyU', 85, { text: 'u' });
+  await helperPage.waitFor(
+    `document.querySelector('#shelf-message').textContent === 'No undos left in this blend. Restart brings them back.'`,
+    { label: 'spent undo shortcut explains the limit' },
+  );
+  assert.equal(await helperPage.text('#move-count'), '1', 'U must not undo after the budget is spent');
+  assert.equal(await helperPage.text('#undo-count'), '0');
+
+  // Restart refills both budgets for the current blend.
+  await helperPage.clickSelector('#restart-btn');
+  await helperPage.waitFor(
+    `document.querySelector('#move-count').textContent === '0' &&
+      document.querySelector('#undo-count').textContent === '2' &&
+      document.querySelector('#nudge-count').textContent === '1'`,
+    { label: 'restart resets the helper budgets' },
+  );
+  const helperReset = await helperPage.evaluate(`(() => ({
+    undoDisabled: document.querySelector('#undo-btn').disabled,
+    nudgeDisabled: document.querySelector('#hint-btn').disabled,
+    undoLabel: document.querySelector('#undo-btn').getAttribute('aria-label'),
+    nudgeLabel: document.querySelector('#hint-btn').getAttribute('aria-label'),
+    message: document.querySelector('#shelf-message').textContent,
+  }))()`);
+  assert.equal(helperReset.undoDisabled, true, 'reset undo waits for a pour');
+  assert.equal(helperReset.nudgeDisabled, false);
+  assert.equal(helperReset.undoLabel, 'Undo, 2 uses left');
+  assert.equal(helperReset.nudgeLabel, 'Nudge, 1 use left');
+  assert.match(helperReset.message, /You have 2 undos and 1 nudge for this blend/);
+
+  assertLocalRequests(helperPage, staticServer.url, 'helper page');
+  assert.deepEqual(helperPage.pageErrors, [], 'helper page has no console errors');
+  await helperPage.close();
+  console.log(
+    '  ✓ hard-tier helpers — finite undo/nudge budgets, spent uses, and restart refill',
   );
 
   // ============================================================

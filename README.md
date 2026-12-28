@@ -2,7 +2,7 @@
 
 **A quiet twenty-blend pouring puzzle by Jian Zheng.**
 
-Version **0.4.0** · Made with **DeepSeek**
+Version **0.5.0** · Made with **DeepSeek**
 
 [Play in your browser](https://jzheng23.github.io/magic-potion/) · [View source](https://github.com/jzheng23/magic-potion)
 
@@ -14,7 +14,8 @@ Fill a bottle with four drops of one color and watch it glow, chime, and fade aw
 
 - **20 blends** with one empty bottle and shortest solutions from 8 to 27 pours.
 - **Settling sequence:** glow, four-note chime, airy fade, then a lit legend. Multi-bottle colors show multiple swatches under one shared label.
-- **Gentle features:** tutorial, blend picker, unlock-all, local save, undo, nudge, restart, sound toggle, pause/settings, and optional break reminders.
+- **Limited help:** Undo/Nudge are unavailable in Gentle and Easy blends. Thoughtful allows 2 undos + 1 nudge, Deep 3 + 2, Hushed 4 + 2, and Moonlit 5 + 3. Restart is always free and resets them.
+- **Gentle features:** tutorial, blend picker, unlock-all, local save, sound toggle, pause/settings, and optional break reminders. A stuck shelf no longer interrupts with a pop-up.
 - **Plays everywhere:** mouse, touch, and keyboard; responsive from 320 px; reduced-motion support.
 
 ## Play locally
@@ -31,8 +32,8 @@ The game is plain HTML, CSS, and ES modules with no runtime dependencies, accoun
 ## Tests
 
 ```sh
-npm test                 # 36 unit tests
-npm run test:browser     # six Chrome/Edge checks; needs Node.js 22+
+npm test                 # 39 unit tests
+npm run test:browser     # seven Chrome/Edge checks; needs Node.js 22+
 ```
 
 Set `MAGIC_POTION_URL` to run the browser checks against a deployed copy.
