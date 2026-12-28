@@ -23,7 +23,7 @@ Or pass a port: `node scripts/serve.mjs 4310`. Any static file server works; ES 
 - It pours only if the second bottle is empty or its top potion has the same color and mark. The pour moves as many matching drops as fit.
 - Each of the five bottles holds four drops. First Bloom has a shortest solution of **seven pours**.
 - Every successful pour lifts the source bottle over its destination, tips it to pour a short colored stream down into the target, then glides it back to its slot.
-- Each pour also plays a soft, low-volume water sound synthesized in the browser with Web Audio. There are no audio files; browsers start sound on the first click or tap.
+- Each pour also plays a soft, low-volume water sound synthesized in the browser with Web Audio: a gurgling noise stream with many tiny rising bubbles. There are no audio files; browsers start sound on the first click or tap.
 - **Undo** steps back one pour; **Restart** returns the shelf to the beginning.
 - When every non-empty bottle holds one full virtue, a gentle result appears with options to blend again or admire the shelf. A full dead end is handled the same way, with undo or restart.
 - Every virtue has a fixed muted color **and** motif: Love (dusty rose, petals), Courage (soft ochre, sunburst), Kindness (sage, leaf), Power (terracotta, diamond), Politeness (dusty lavender, rings), Wisdom (river slate, star), Patience (straw, waves), Hope (sea glass, sprout). Motifs live in the legend and result artwork; the liquid inside each bottle is clean, unpatterned color.

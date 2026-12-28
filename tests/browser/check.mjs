@@ -893,7 +893,7 @@ try {
     Buffer.from(audioRender.wavBase64, 'base64'),
   );
   assert.ok(audioRender.peak > 0.01, 'rendered pour sound should not be silent');
-  assert.ok(audioRender.peak < 0.99, 'rendered pour sound should not clip');
+  assert.ok(audioRender.peak < 0.5, 'rendered pour sound should stay gentle and clear of clipping');
   assert.ok(audioRender.rms > 0.001, 'rendered pour sound should have audible energy');
   assert.ok(
     audioRender.nonZeroSamples > audioRender.sampleRate * 0.15,
