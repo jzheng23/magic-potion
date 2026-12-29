@@ -834,14 +834,26 @@ try {
     const layers = [...document.querySelectorAll('.bottle-art .liquid-layer')];
     return {
       aspect: art.width / art.height,
+      cardWidth: document.querySelector('.shelf-card').getBoundingClientRect().width,
+      bottleWidth: art.width,
+      bottleHeight: art.height,
       layers: layers.length,
       patternedLayers: layers.filter((layer) => (layer.getAttribute('fill') ?? '').startsWith('url(')).length,
       bottlePatterns: document.querySelectorAll('.bottle-art pattern').length,
       legendMarks: document.querySelectorAll('#virtue-legend .motif').length,
       rows: document.querySelectorAll('.shelf-row').length,
+      titleSize: parseFloat(getComputedStyle(document.querySelector('#level-title')).fontSize),
+      scoreSize: parseFloat(getComputedStyle(document.querySelector('.move-count')).fontSize),
+      ruleSize: parseFloat(getComputedStyle(document.querySelector('.rule-line')).fontSize),
     };
   })()`);
   assert.ok(firstLevelShape.aspect < 0.5, 'bottles should stay slim');
+  assert.ok(firstLevelShape.cardWidth >= 1080, 'the desktop shelf should use the wider play area');
+  assert.ok(firstLevelShape.bottleWidth >= 125, 'desktop bottles should be larger');
+  assert.ok(firstLevelShape.bottleHeight >= 270, 'desktop bottle art should be taller');
+  assert.ok(firstLevelShape.titleSize <= 50, 'the level title should stay compact');
+  assert.ok(firstLevelShape.scoreSize <= 12, 'the pour counter should be quiet');
+  assert.ok(firstLevelShape.ruleSize <= 12, 'the rule hint should be smaller');
   assert.equal(firstLevelShape.layers, 12);
   assert.equal(firstLevelShape.patternedLayers, 0, 'bottle liquid should not carry patterns');
   assert.equal(firstLevelShape.bottlePatterns, 0);
@@ -1578,6 +1590,7 @@ try {
   assert.equal(phoneMetrics.innerWidth, 360);
   assert.equal(phoneMetrics.rows, 1, 'four bottles fit on one phone row at 360px');
   assert.ok(phoneMetrics.buttons.every((button) => button.width >= 44 && button.height >= 44));
+  assert.ok(phoneMetrics.buttons.every((button) => button.width >= 64), 'phone bottles should be larger than before');
   assert.ok(phoneMetrics.topActions.every((button) => button.width >= 44 && button.height >= 44));
   await phone.screenshot('phone-start.png', 200);
 
@@ -1704,10 +1717,12 @@ try {
   const narrowControls = await narrow.evaluate(`(() => ({
     top: [...document.querySelectorAll('.top-btn')].map((button) => { const rect = button.getBoundingClientRect(); return Math.min(rect.width, rect.height); }),
     actions: [...document.querySelectorAll('.actions .btn')].map((button) => { const rect = button.getBoundingClientRect(); return Math.min(rect.width, rect.height); }),
+    bottles: [...document.querySelectorAll('button[data-bottle]')].map((button) => button.getBoundingClientRect().width),
     header: (() => { const header = document.querySelector('.site-header'); return header.scrollWidth <= header.clientWidth; })(),
   }))()`);
   assert.ok(narrowControls.top.every((size) => size >= 44), '320 top controls stay at least 44px');
   assert.ok(narrowControls.actions.every((size) => size >= 44), '320 shelf controls stay at least 44px');
+  assert.ok(narrowControls.bottles.every((width) => width >= 58), '320 bottles should use the extra space');
   assert.equal(narrowControls.header, true, '320 header should not overflow');
   await narrow.screenshot('phone-320.png', 200);
 
