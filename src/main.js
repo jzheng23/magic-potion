@@ -10,7 +10,13 @@ import {
 import { findHint } from './solver.js';
 import { bottleSvg, resultArtSvg, lessonArtSvg } from './art.js';
 import { SoundKit } from './audio.js';
-import { createHelperBudget, spendHelper } from './helpers.js';
+import {
+  advanceHelperCooldowns,
+  createHelperBudget,
+  hasActiveHelperCooldown,
+  helperCooldownFor,
+  spendHelper,
+} from './helpers.js';
 import {
   countSettledVirtues,
   legendGroups,
@@ -63,8 +69,12 @@ const elements = {
   moveWord: document.querySelector('#move-word'),
   undoBtn: document.querySelector('#undo-btn'),
   undoCount: document.querySelector('#undo-count'),
+  undoRing: document.querySelector('#undo-ring'),
+  undoRingValue: document.querySelector('#undo-ring-value'),
   hintBtn: document.querySelector('#hint-btn'),
   nudgeCount: document.querySelector('#nudge-count'),
+  nudgeRing: document.querySelector('#nudge-ring'),
+  nudgeRingValue: document.querySelector('#nudge-ring-value'),
   restartBtn: document.querySelector('#restart-btn'),
   levelsBtn: document.querySelector('#levels-btn'),
   soundBtn: document.querySelector('#sound-btn'),
@@ -118,6 +128,7 @@ const app = {
   resultTimer: null,
   pendingResult: null,
   completion: null,
+  helperTicker: null,
   settled: new Set(),
   newlyLit: null,
   helpWasFirstRun: false,
@@ -314,25 +325,34 @@ function render(focusIndex) {
 }
 
 function helperSummary(helpers) {
-  if (helpers.undoLimit === 0) {
+  if (!helpers.recharge) {
     return 'Undo and Nudge are unavailable in this blend.';
   }
   const undoWord = helpers.undoLimit === 1 ? 'undo' : 'undos';
+  const undoPhrase = `${helpers.undoLimit} ${undoWord}`;
+  if (helpers.nudgeLimit === 0) {
+    return `You have ${undoPhrase}. A nudge will be ready in one minute.`;
+  }
   const nudgeWord = helpers.nudgeLimit === 1 ? 'nudge' : 'nudges';
-  return `You have ${helpers.undoLimit} ${undoWord} and ${helpers.nudgeLimit} ${nudgeWord} for this blend.`;
+  return `You have ${undoPhrase} and ${helpers.nudgeLimit} ${nudgeWord} for this blend.`;
 }
 
 function helperUsesMessage(kind, left) {
-  if (left === 0) return `No ${kind}s left in this blend.`;
+  if (left === 0) return `No ${kind}s left; one is recharging.`;
   return `${left} ${kind}${left === 1 ? '' : 's'} left.`;
 }
 
 function undoUnavailableMessage() {
-  if (app.helpers.undoLimit === 0) {
+  if (!app.helpers.recharge) {
     return 'Undo is unavailable in Gentle and Easy blends.';
   }
   if (app.helpers.undoLeft === 0) {
-    return 'No undos left in this blend. Restart brings them back.';
+    const cooldown = helperCooldownFor(app.helpers, 'undo');
+    if (cooldown.active) {
+      const seconds = Math.max(1, Math.ceil(cooldown.remainingMs / 1000));
+      return `No undos left. One is recharging and will return in ${seconds} seconds.`;
+    }
+    return 'No undos left. One is recharging.';
   }
   if (app.game.history.length === 0) {
     return 'There is nothing to undo yet.';
@@ -341,66 +361,146 @@ function undoUnavailableMessage() {
 }
 
 function nudgeUnavailableMessage() {
-  if (app.helpers.nudgeLimit === 0) {
+  if (!app.helpers.recharge) {
     return 'Nudge is unavailable in Gentle and Easy blends.';
   }
   if (app.helpers.nudgeLeft === 0) {
-    return 'No nudges left in this blend. Restart brings them back.';
+    const cooldown = helperCooldownFor(app.helpers, 'nudge');
+    if (cooldown.active) {
+      const seconds = Math.max(1, Math.ceil(cooldown.remainingMs / 1000));
+      return `No nudges left. One is recharging and will return in ${seconds} seconds.`;
+    }
+    return 'No nudges left. One is recharging.';
   }
   return null;
 }
 
-function syncHelperControls() {
-  const { undoLeft, nudgeLeft, undoLimit, nudgeLimit } = app.helpers;
-  const undoOff = undoLimit === 0;
-  const nudgeOff = nudgeLimit === 0;
+function setHelperControlText(button, title, label) {
+  if (button.title !== title) button.title = title;
+  if (button.getAttribute('aria-label') !== label) {
+    button.setAttribute('aria-label', label);
+  }
+}
 
-  elements.undoCount.hidden = undoOff;
-  elements.nudgeCount.hidden = nudgeOff;
-  elements.undoCount.textContent = undoOff ? '' : String(undoLeft);
-  elements.nudgeCount.textContent = nudgeOff ? '' : String(nudgeLeft);
+function syncHelperControls(now = Date.now()) {
+  const { undoLeft, nudgeLeft, recharge } = app.helpers;
+  const helperOff = !recharge;
+  const undoCooldown = helperCooldownFor(app.helpers, 'undo', now);
+  const nudgeCooldown = helperCooldownFor(app.helpers, 'nudge', now);
+
+  elements.undoCount.hidden = helperOff;
+  elements.nudgeCount.hidden = helperOff;
+  elements.undoCount.textContent = helperOff ? '' : String(undoLeft);
+  elements.nudgeCount.textContent = helperOff ? '' : String(nudgeLeft);
 
   elements.undoBtn.disabled =
-    undoOff || undoLeft === 0 || app.game.history.length === 0;
+    helperOff || undoLeft === 0 || app.game.history.length === 0;
   elements.hintBtn.disabled =
-    nudgeOff ||
+    helperOff ||
     nudgeLeft === 0 ||
     app.game.status !== 'playing' ||
     app.completion !== null;
 
-  if (undoOff) {
-    elements.undoBtn.title = 'Undo is unavailable in Gentle and Easy blends';
-    elements.undoBtn.setAttribute(
-      'aria-label',
+  elements.undoBtn.classList.toggle('is-recharging', undoCooldown.active);
+  elements.undoRing.classList.toggle('is-active', undoCooldown.active);
+  if (undoCooldown.active) {
+    elements.undoRingValue.style.strokeDashoffset = String(
+      100 * (1 - undoCooldown.fraction),
+    );
+  }
+
+  if (helperOff) {
+    setHelperControlText(
+      elements.undoBtn,
+      'Undo is unavailable in Gentle and Easy blends',
       'Undo, unavailable in Gentle and Easy blends',
     );
   } else if (undoLeft === 0) {
-    elements.undoBtn.title = 'No undos left in this blend';
-    elements.undoBtn.setAttribute('aria-label', 'Undo, no uses left');
+    const seconds = Math.max(1, Math.ceil(undoCooldown.remainingMs / 1000));
+    setHelperControlText(
+      elements.undoBtn,
+      undoCooldown.active
+        ? `Undo is recharging · one use returns in ${seconds}s`
+        : 'Undo is recharging',
+      undoCooldown.active
+        ? `Undo, recharging. One use returns in ${seconds} seconds.`
+        : 'Undo, recharging.',
+    );
   } else {
-    elements.undoBtn.title = `Undo the last pour (U) · ${undoLeft} left`;
-    elements.undoBtn.setAttribute(
-      'aria-label',
+    setHelperControlText(
+      elements.undoBtn,
+      `Undo the last pour (U) · ${undoLeft} left`,
       `Undo, ${undoLeft} ${undoLeft === 1 ? 'use' : 'uses'} left`,
     );
   }
 
-  if (nudgeOff) {
-    elements.hintBtn.title = 'Nudge is unavailable in Gentle and Easy blends';
-    elements.hintBtn.setAttribute(
-      'aria-label',
+  elements.hintBtn.classList.toggle('is-recharging', nudgeCooldown.active);
+  elements.nudgeRing.classList.toggle('is-active', nudgeCooldown.active);
+  if (nudgeCooldown.active) {
+    elements.nudgeRingValue.style.strokeDashoffset = String(
+      100 * (1 - nudgeCooldown.fraction),
+    );
+  }
+
+  if (helperOff) {
+    setHelperControlText(
+      elements.hintBtn,
+      'Nudge is unavailable in Gentle and Easy blends',
       'Nudge, unavailable in Gentle and Easy blends',
     );
   } else if (nudgeLeft === 0) {
-    elements.hintBtn.title = 'No nudges left in this blend';
-    elements.hintBtn.setAttribute('aria-label', 'Nudge, no uses left');
+    const seconds = Math.max(1, Math.ceil(nudgeCooldown.remainingMs / 1000));
+    setHelperControlText(
+      elements.hintBtn,
+      nudgeCooldown.active
+        ? `Nudge is recharging · one use returns in ${seconds}s`
+        : 'Nudge is recharging',
+      nudgeCooldown.active
+        ? `Nudge, recharging. One use returns in ${seconds} seconds.`
+        : 'Nudge, recharging.',
+    );
   } else {
-    elements.hintBtn.title = `A small nudge (H) · ${nudgeLeft} left`;
-    elements.hintBtn.setAttribute(
-      'aria-label',
+    setHelperControlText(
+      elements.hintBtn,
+      `A small nudge (H) · ${nudgeLeft} left`,
       `Nudge, ${nudgeLeft} ${nudgeLeft === 1 ? 'use' : 'uses'} left`,
     );
   }
+}
+
+function stopHelperTicker() {
+  if (app.helperTicker !== null) {
+    window.clearInterval(app.helperTicker);
+    app.helperTicker = null;
+  }
+}
+
+function ensureHelperTicker() {
+  if (!hasActiveHelperCooldown(app.helpers)) {
+    stopHelperTicker();
+    return;
+  }
+  if (app.helperTicker !== null) return;
+  app.helperTicker = window.setInterval(refreshHelperCooldowns, 250);
+}
+
+function refreshHelperCooldowns() {
+  const now = Date.now();
+  const before = app.helpers;
+  const next = advanceHelperCooldowns(before, now);
+  if (next !== before) {
+    app.helpers = next;
+    const readyMessages = [];
+    if (before.undoLeft === 0 && next.undoLeft === 1) {
+      readyMessages.push('An undo is ready again.');
+    }
+    if (before.nudgeLeft === 0 && next.nudgeLeft === 1) {
+      readyMessages.push('A nudge is ready again.');
+    }
+    if (readyMessages.length > 0) announce(readyMessages.join(' '));
+  }
+  syncHelperControls(now);
+  ensureHelperTicker();
 }
 
 function focusFirstBottle() {
@@ -595,6 +695,7 @@ function resolveInitialLevelIndex() {
 function startLevel(index, { focus = 'none' } = {}) {
   if (index < 0 || index >= LEVELS.length) return;
   clearResultTimer();
+  stopHelperTicker();
   cancelCompletionSequence({ stopEffects: true });
   clearPourEffects();
   app.hint = null;
@@ -602,6 +703,7 @@ function startLevel(index, { focus = 'none' } = {}) {
   app.level = LEVELS[index];
   app.game = createGame(app.level);
   app.helpers = createHelperBudget(app.level);
+  ensureHelperTicker();
   app.settled = new Set();
   app.newlyLit = null;
   app.save = setLastLevel(app.save, app.level.id);
@@ -1212,6 +1314,7 @@ function handleUndo() {
   const undone = undo(app.game);
   if (undone.event.type !== 'undo') return;
   app.helpers = spendHelper(app.helpers, 'undo');
+  ensureHelperTicker();
   app.game = undone.state;
   app.settled = settledBottleIndices(app.game);
   app.newlyLit = null;
@@ -1227,11 +1330,13 @@ function handleUndo() {
 
 function restartGame({ focusFirst = false } = {}) {
   clearResultTimer();
+  stopHelperTicker();
   cancelCompletionSequence({ stopEffects: true });
   clearPourEffects();
   app.hint = null;
   app.game = createGame(app.level);
   app.helpers = createHelperBudget(app.level);
+  ensureHelperTicker();
   app.settled = new Set();
   app.newlyLit = null;
   renderLegend();
@@ -1259,6 +1364,7 @@ function requestHint() {
     return;
   }
   app.helpers = spendHelper(app.helpers, 'nudge');
+  ensureHelperTicker();
   clearPourEffects();
   app.hint = null;
   if (app.game.selected !== null) {
@@ -1269,10 +1375,14 @@ function requestHint() {
   if (hint.kind === 'move' && hint.move) {
     app.hint = { from: hint.move.from, to: hint.move.to };
     render();
+    const rechargeNote =
+      app.helpers.nudgeLeft === 0
+        ? ' A new nudge is recharging and will return in one minute.'
+        : '';
     setMessage(
       `A small nudge: pour from ${bottleName(
         hint.move.from,
-      ).toLowerCase()} into ${bottleName(hint.move.to).toLowerCase()}. The choice is still yours.`,
+      ).toLowerCase()} into ${bottleName(hint.move.to).toLowerCase()}. The choice is still yours.${rechargeNote}`,
     );
     return;
   }

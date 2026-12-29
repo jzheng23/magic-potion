@@ -2,19 +2,19 @@
 
 **A quiet twenty-blend pouring puzzle by Jian Zheng.**
 
-Version **0.5.0** · Made with **DeepSeek**
+Version **0.6.0** · Made with **DeepSeek**
 
 [Play in your browser](https://jzheng23.github.io/magic-potion/) · [View source](https://github.com/jzheng23/magic-potion)
 
 ![Magic Potion desktop shelf](screenshots/desktop-start.png)
 
-Fill a bottle with four drops of one color and watch it glow, chime, and fade away, lighting its legend. Twenty handcrafted blends, eight fixed virtues, no timers, and no scores. Your progress stays in your browser.
+Fill a bottle with four drops of one color and watch it glow, chime, and fade away, lighting its legend. Twenty handcrafted blends, eight fixed virtues, no level clock, and no scores. Your progress stays in your browser.
 
 ## Highlights
 
 - **20 blends** with one empty bottle and shortest solutions from 8 to 27 pours.
 - **Settling sequence:** glow, four-note chime, airy fade, then a lit legend. Multi-bottle colors show multiple swatches under one shared label.
-- **Limited help:** Undo/Nudge are unavailable in Gentle and Easy blends. Thoughtful allows 2 undos + 1 nudge, Deep 3 + 2, Hushed 4 + 2, and Moonlit 5 + 3. Restart is always free and resets them.
+- **Recharging help:** Undo/Nudge are unavailable in Gentle and Easy blends. Starting quotas are Thoughtful 1 undo + 0 nudge, Deep 2 + 1, Hushed 3 + 1, and Moonlit 4 + 2. When a quota reaches 0, a 60-second ring drains around its icon (half full at 30 seconds); one use returns each minute, then recharging stops until the count is 0 again. Restart is always free and resets quotas and timers.
 - **Gentle features:** tutorial, blend picker, unlock-all, local save, sound toggle, pause/settings, and optional break reminders. A stuck shelf no longer interrupts with a pop-up.
 - **Plays everywhere:** mouse, touch, and keyboard; responsive from 320 px; reduced-motion support.
 
@@ -32,7 +32,7 @@ The game is plain HTML, CSS, and ES modules with no runtime dependencies, accoun
 ## Tests
 
 ```sh
-npm test                 # 39 unit tests
+npm test                 # 40 unit tests
 npm run test:browser     # seven Chrome/Edge checks; needs Node.js 22+
 ```
 

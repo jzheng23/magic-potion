@@ -741,6 +741,53 @@ main:focus {
   height: 17px;
 }
 
+.btn__icon {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+}
+
+.btn__icon .cooldown-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: none;
+  width: 28px;
+  height: 28px;
+  overflow: visible;
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+.btn__icon .cooldown-ring.is-active {
+  display: block;
+}
+
+.actions .btn .cooldown-ring {
+  width: 28px;
+  height: 28px;
+}
+
+.cooldown-ring__track {
+  fill: none;
+  stroke: rgba(79, 106, 88, 0.18);
+  stroke-width: 2.2;
+}
+
+.cooldown-ring__value {
+  fill: none;
+  stroke: var(--moss-deep);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.25s linear;
+}
+
 .action-count {
   margin-left: 5px;
   color: var(--moss-deep);
@@ -764,6 +811,10 @@ main:focus {
 .btn:disabled {
   opacity: 0.42;
   cursor: not-allowed;
+}
+
+.btn.is-recharging:disabled {
+  opacity: 0.78;
 }
 
 .btn--primary {

@@ -144,6 +144,16 @@ const FAST_REMINDER_SCRIPT = `(() => {
   };
 })();`;
 
+// Hold the helper clock still so tests can advance it in exact 30-second steps.
+const CONTROLLED_HELPER_CLOCK_SCRIPT = `(() => {
+  let helperNow = 1000000;
+  Date.now = () => helperNow;
+  window.__advanceHelperClock = (milliseconds) => {
+    helperNow += milliseconds;
+    return helperNow;
+  };
+})();`;
+
 class CdpClient {
   #ws;
   #nextId = 1;
@@ -802,6 +812,8 @@ try {
     nudgeTitle: document.querySelector('#hint-btn').title,
     undoCountHidden: document.querySelector('#undo-count').hidden,
     nudgeCountHidden: document.querySelector('#nudge-count').hidden,
+    undoRingActive: document.querySelector('#undo-ring').classList.contains('is-active'),
+    nudgeRingActive: document.querySelector('#nudge-ring').classList.contains('is-active'),
     message: document.querySelector('#shelf-message').textContent,
   }))()`);
   assert.equal(openingHelpers.undoDisabled, true, 'Gentle blends should disable undo');
@@ -812,6 +824,8 @@ try {
   assert.match(openingHelpers.nudgeTitle, /unavailable/);
   assert.equal(openingHelpers.undoCountHidden, true);
   assert.equal(openingHelpers.nudgeCountHidden, true);
+  assert.equal(openingHelpers.undoRingActive, false, 'easy blends never show a recharge ring');
+  assert.equal(openingHelpers.nudgeRingActive, false, 'easy blends never show a recharge ring');
   assert.match(openingHelpers.message, /Undo and Nudge are unavailable in this blend/);
   assert.equal(await desktop.overflowsHorizontally(), false, 'desktop has no horizontal overflow');
 
@@ -1775,8 +1789,8 @@ try {
   }))()`);
   assert.equal(narrowFinal.buttons, LEVELS[19].bottles.length);
   assert.equal(narrowFinal.litSwatches, 0, 'the final blend starts unlit at 320px too');
-  assert.equal(narrowFinal.undoCount, '5');
-  assert.equal(narrowFinal.nudgeCount, '3');
+  assert.equal(narrowFinal.undoCount, '4');
+  assert.equal(narrowFinal.nudgeCount, '2');
   assert.equal(narrowFinal.actionsFit, true, 'the count badges should fit inside the 320px action buttons');
   assert.deepEqual(narrowFinal.rows, [5, 4]);
   assert.equal(narrowFinal.horizontalOverflow, false);
@@ -1830,7 +1844,7 @@ try {
   const helperPage = await openPage(client, {
     width: 1200,
     height: 800,
-    initScript: AUDIO_PROBE_SCRIPT,
+    initScript: `${AUDIO_PROBE_SCRIPT}\n${CONTROLLED_HELPER_CLOCK_SCRIPT}`,
   });
   await helperPage.navigate(staticServer.url);
   await helperPage.waitFor('document.querySelector("#help-dialog").open', {
@@ -1861,61 +1875,141 @@ try {
     { label: 'harder helper level opens' },
   );
 
-  const helperOpening = await helperPage.evaluate(`(() => ({
-    undoCount: document.querySelector('#undo-count').textContent,
-    nudgeCount: document.querySelector('#nudge-count').textContent,
-    undoCountHidden: document.querySelector('#undo-count').hidden,
-    nudgeCountHidden: document.querySelector('#nudge-count').hidden,
-    undoDisabled: document.querySelector('#undo-btn').disabled,
-    nudgeDisabled: document.querySelector('#hint-btn').disabled,
-    undoLabel: document.querySelector('#undo-btn').getAttribute('aria-label'),
-    nudgeLabel: document.querySelector('#hint-btn').getAttribute('aria-label'),
-    message: document.querySelector('#shelf-message').textContent,
-  }))()`);
-  assert.equal(helperOpening.undoCount, '2');
-  assert.equal(helperOpening.nudgeCount, '1');
+  const advanceHelperClock = async (milliseconds) => {
+    await helperPage.evaluate(`window.__advanceHelperClock(${milliseconds})`);
+  };
+
+  const helperOpening = await helperPage.evaluate(`(() => {
+    const icon = document.querySelector('#hint-btn .btn__icon');
+    const ring = document.querySelector('#nudge-ring');
+    const iconRect = icon.getBoundingClientRect();
+    const ringRect = ring.getBoundingClientRect();
+    return {
+      undoCount: document.querySelector('#undo-count').textContent,
+      nudgeCount: document.querySelector('#nudge-count').textContent,
+      undoCountHidden: document.querySelector('#undo-count').hidden,
+      nudgeCountHidden: document.querySelector('#nudge-count').hidden,
+      undoDisabled: document.querySelector('#undo-btn').disabled,
+      nudgeDisabled: document.querySelector('#hint-btn').disabled,
+      undoLabel: document.querySelector('#undo-btn').getAttribute('aria-label'),
+      nudgeLabel: document.querySelector('#hint-btn').getAttribute('aria-label'),
+      undoRingActive: document.querySelector('#undo-ring').classList.contains('is-active'),
+      nudgeRingActive: ring.classList.contains('is-active'),
+      nudgeRingOffset: Number(document.querySelector('#nudge-ring-value').style.strokeDashoffset || 0),
+      nudgeRecharging: document.querySelector('#hint-btn').classList.contains('is-recharging'),
+      ringWidth: ringRect.width,
+      ringHeight: ringRect.height,
+      ringCenterOffX: Math.abs((ringRect.left + ringRect.width / 2) - (iconRect.left + iconRect.width / 2)),
+      ringCenterOffY: Math.abs((ringRect.top + ringRect.height / 2) - (iconRect.top + iconRect.height / 2)),
+      message: document.querySelector('#shelf-message').textContent,
+    };
+  })()`);
+  assert.equal(helperOpening.undoCount, '1');
+  assert.equal(helperOpening.nudgeCount, '0');
   assert.equal(helperOpening.undoCountHidden, false);
   assert.equal(helperOpening.nudgeCountHidden, false);
   assert.equal(helperOpening.undoDisabled, true, 'undo waits for a pour to undo');
-  assert.equal(helperOpening.nudgeDisabled, false);
-  assert.equal(helperOpening.undoLabel, 'Undo, 2 uses left');
-  assert.equal(helperOpening.nudgeLabel, 'Nudge, 1 use left');
+  assert.equal(helperOpening.nudgeDisabled, true, 'the nudge count starts empty');
+  assert.equal(helperOpening.undoLabel, 'Undo, 1 use left');
+  assert.equal(
+    helperOpening.nudgeLabel,
+    'Nudge, recharging. One use returns in 60 seconds.',
+  );
+  assert.equal(helperOpening.undoRingActive, false);
+  assert.equal(helperOpening.nudgeRingActive, true, 'an empty nudge shows its ring immediately');
+  assert.equal(helperOpening.nudgeRecharging, true);
+  assert.ok(helperOpening.nudgeRingOffset < 0.5, 'the countdown begins with a full circle');
+  assert.ok(helperOpening.ringWidth >= 26 && helperOpening.ringHeight >= 26);
+  assert.ok(helperOpening.ringCenterOffX < 0.75 && helperOpening.ringCenterOffY < 0.75, 'the ring should surround the nudge icon');
   assert.equal(
     helperOpening.message,
-    'Choose a bottle to lift. You have 2 undos and 1 nudge for this blend.',
+    'Choose a bottle to lift. You have 1 undo. A nudge will be ready in one minute.',
   );
-  await helperPage.scrollIntoView('.actions');
-  await helperPage.screenshot('desktop-helpers.png', 200);
 
-  // One nudge, then its budget is gone.
+  // Full at 60 seconds → half at 30 seconds → refilled at 0.
+  await advanceHelperClock(30_000);
+  await helperPage.waitFor(
+    `Number(document.querySelector('#nudge-ring-value').style.strokeDashoffset) === 50 &&
+      document.querySelector('#hint-btn').getAttribute('aria-label') === 'Nudge, recharging. One use returns in 30 seconds.'`,
+    { timeout: 2500, label: 'nudge ring to reach half at 30 seconds' },
+  );
+  const halfNudgeRing = await helperPage.evaluate(
+    `Number(document.querySelector('#nudge-ring-value').style.strokeDashoffset)`,
+  );
+  assert.equal(halfNudgeRing, 50, 'thirty seconds should leave half a ring');
+  await delay(260);
+  await helperPage.scrollIntoView('.actions');
+  await helperPage.screenshot('desktop-helpers.png', 80);
+
+  await advanceHelperClock(30_000);
+  await helperPage.waitFor(
+    `document.querySelector('#nudge-count').textContent === '1' &&
+      !document.querySelector('#nudge-ring').classList.contains('is-active') &&
+      !document.querySelector('#hint-btn').disabled &&
+      !document.querySelector('#hint-btn').classList.contains('is-recharging')`,
+    { timeout: 2500, label: 'nudge to return after a full empty minute' },
+  );
+  assert.equal(
+    await helperPage.evaluate('document.querySelector("#hint-btn").getAttribute("aria-label")'),
+    'Nudge, 1 use left',
+  );
+  assert.equal(await helperPage.text('#live-status'), 'A nudge is ready again.');
+
+  // A quota at one does not keep climbing while it is left alone.
+  await advanceHelperClock(60_000);
+  await delay(300);
+  assert.equal(await helperPage.text('#nudge-count'), '1');
+  assert.equal(
+    await helperPage.evaluate('document.querySelector("#nudge-ring").classList.contains("is-active")'),
+    false,
+  );
+  assert.equal(await helperPage.text('#undo-count'), '1', 'other quota is unchanged');
+
+  // Spend the restored nudge; the ring restarts and the next minute repeats.
   await helperPage.clickSelector('#hint-btn');
   await helperPage.waitFor(
     `document.querySelectorAll('.bottle-btn.is-hint-from').length === 1 &&
       document.querySelectorAll('.bottle-btn.is-hint-to').length === 1 &&
-      document.querySelector('#nudge-count').textContent === '0'`,
-    { timeout: 8000, label: 'nudge highlights a move and spends its only use' },
+      document.querySelector('#nudge-count').textContent === '0' &&
+      document.querySelector('#nudge-ring').classList.contains('is-active') &&
+      document.querySelector('#hint-btn').classList.contains('is-recharging')`,
+    { timeout: 8000, label: 'nudge spends the restored use and restarts the ring' },
   );
   const nudgeSpent = await helperPage.evaluate(`(() => ({
     nudgeCount: document.querySelector('#nudge-count').textContent,
     nudgeDisabled: document.querySelector('#hint-btn').disabled,
     nudgeLabel: document.querySelector('#hint-btn').getAttribute('aria-label'),
     undoCount: document.querySelector('#undo-count').textContent,
+    undoRingActive: document.querySelector('#undo-ring').classList.contains('is-active'),
     message: document.querySelector('#shelf-message').textContent,
+    ringOffset: Number(document.querySelector('#nudge-ring-value').style.strokeDashoffset),
   }))()`);
   assert.equal(nudgeSpent.nudgeCount, '0');
   assert.equal(nudgeSpent.nudgeDisabled, true);
-  assert.equal(nudgeSpent.nudgeLabel, 'Nudge, no uses left');
-  assert.equal(nudgeSpent.undoCount, '2', 'a nudge should not consume undo');
+  assert.equal(nudgeSpent.nudgeLabel, 'Nudge, recharging. One use returns in 60 seconds.');
+  assert.equal(nudgeSpent.undoCount, '1', 'a nudge should not consume undo');
+  assert.equal(nudgeSpent.undoRingActive, false, 'undo is not empty, so it gets no ring');
+  assert.ok(nudgeSpent.ringOffset < 0.5, 'the new countdown starts full again');
   assert.match(nudgeSpent.message, /A small nudge/);
+  assert.match(nudgeSpent.message, /A new nudge is recharging and will return in one minute/);
 
   await helperPage.pressKey('h', 'KeyH', 72, { text: 'h' });
   await helperPage.waitFor(
-    `document.querySelector('#shelf-message').textContent === 'No nudges left in this blend. Restart brings them back.'`,
-    { label: 'spent nudge shortcut explains the limit' },
+    `document.querySelector('#shelf-message').textContent === 'No nudges left. One is recharging and will return in 60 seconds.'`,
+    { timeout: 2000, label: 'spent nudge shortcut explains the recharge' },
   );
   assert.equal(await helperPage.text('#nudge-count'), '0');
 
-  // First undo consumes one of two uses and restores the original state.
+  await advanceHelperClock(60_000);
+  await helperPage.waitFor(
+    `document.querySelector('#nudge-count').textContent === '1' &&
+      !document.querySelector('#hint-btn').disabled &&
+      !document.querySelector('#nudge-ring').classList.contains('is-active')`,
+    { timeout: 2500, label: 'second nudge cycle to complete' },
+  );
+  assert.equal(await helperPage.text('#live-status'), 'A nudge is ready again.');
+
+  // Undo begins at one, drops to zero, then recharges on the same clock.
   await playSolutionMove(helperPage, HELPER_SOLUTION[0], 1, 'click');
   await waitForTurnToSettle(helperPage, HELPER_SOLUTION[1], 1, 'click');
   assert.equal(
@@ -1926,56 +2020,82 @@ try {
   await helperPage.clickSelector('#undo-btn');
   await helperPage.waitFor(
     `document.querySelector('#move-count').textContent === '0' &&
-      document.querySelector('#undo-count').textContent === '1'`,
-    { label: 'first undo spends one use' },
+      document.querySelector('#undo-count').textContent === '0' &&
+      document.querySelector('#undo-ring').classList.contains('is-active') &&
+      document.querySelector('#undo-btn').classList.contains('is-recharging')`,
+    { label: 'undo spends its only use and starts a ring' },
   );
-  const firstUndo = await helperPage.evaluate(`(() => ({
+  const undoSpent = await helperPage.evaluate(`(() => ({
     undoCount: document.querySelector('#undo-count').textContent,
     undoDisabled: document.querySelector('#undo-btn').disabled,
     undoLabel: document.querySelector('#undo-btn').getAttribute('aria-label'),
     message: document.querySelector('#shelf-message').textContent,
+    nudgeCount: document.querySelector('#nudge-count').textContent,
+    nudgeRingActive: document.querySelector('#nudge-ring').classList.contains('is-active'),
   }))()`);
-  assert.equal(firstUndo.undoCount, '1');
-  assert.equal(firstUndo.undoDisabled, true, 'with no history the next undo waits for another pour');
-  assert.equal(firstUndo.undoLabel, 'Undo, 1 use left');
-  assert.equal(firstUndo.message, 'Last pour undone. 1 undo left.');
+  assert.equal(undoSpent.undoCount, '0');
+  assert.equal(undoSpent.undoDisabled, true);
+  assert.equal(undoSpent.undoLabel, 'Undo, recharging. One use returns in 60 seconds.');
+  assert.equal(undoSpent.message, 'Last pour undone. No undos left; one is recharging.');
+  assert.equal(undoSpent.nudgeCount, '1', 'undo should not consume nudge');
+  assert.equal(undoSpent.nudgeRingActive, false, 'a nudge above zero gets no ring');
 
-  // Second undo spends the last use.
-  await playSolutionMove(helperPage, HELPER_SOLUTION[0], 1, 'click');
-  await waitForTurnToSettle(helperPage, HELPER_SOLUTION[1], 1, 'click');
-  await helperPage.clickSelector('#undo-btn');
-  await helperPage.waitFor(
-    `document.querySelector('#move-count').textContent === '0' &&
-      document.querySelector('#undo-count').textContent === '0'`,
-    { label: 'second undo exhausts the undo budget' },
-  );
-  const secondUndo = await helperPage.evaluate(`(() => ({
-    undoDisabled: document.querySelector('#undo-btn').disabled,
-    undoLabel: document.querySelector('#undo-btn').getAttribute('aria-label'),
-    message: document.querySelector('#shelf-message').textContent,
-  }))()`);
-  assert.equal(secondUndo.undoDisabled, true);
-  assert.equal(secondUndo.undoLabel, 'Undo, no uses left');
-  assert.equal(secondUndo.message, 'Last pour undone. No undos left in this blend.');
-
-  // The keyboard shortcut respects the exhausted budget.
-  await playSolutionMove(helperPage, HELPER_SOLUTION[0], 1, 'click');
-  await waitForTurnToSettle(helperPage, HELPER_SOLUTION[1], 1, 'click');
   await helperPage.pressKey('u', 'KeyU', 85, { text: 'u' });
   await helperPage.waitFor(
-    `document.querySelector('#shelf-message').textContent === 'No undos left in this blend. Restart brings them back.'`,
-    { label: 'spent undo shortcut explains the limit' },
+    `document.querySelector('#shelf-message').textContent === 'No undos left. One is recharging and will return in 60 seconds.'`,
+    { label: 'spent undo shortcut explains the recharge' },
   );
-  assert.equal(await helperPage.text('#move-count'), '1', 'U must not undo after the budget is spent');
+  assert.equal(await helperPage.text('#move-count'), '0');
   assert.equal(await helperPage.text('#undo-count'), '0');
 
-  // Restart refills both budgets for the current blend.
+  await advanceHelperClock(30_000);
+  await helperPage.waitFor(
+    `Number(document.querySelector('#undo-ring-value').style.strokeDashoffset) === 50 &&
+      document.querySelector('#undo-btn').getAttribute('aria-label') === 'Undo, recharging. One use returns in 30 seconds.'`,
+    { timeout: 2500, label: 'undo ring to reach half at 30 seconds' },
+  );
+  await advanceHelperClock(30_000);
+  await helperPage.waitFor(
+    `document.querySelector('#undo-count').textContent === '1' &&
+      !document.querySelector('#undo-ring').classList.contains('is-active') &&
+      !document.querySelector('#undo-btn.is-recharging')`,
+    { timeout: 2500, label: 'undo to return after a full empty minute' },
+  );
+  assert.equal(await helperPage.text('#live-status'), 'An undo is ready again.');
+  assert.equal(await helperPage.text('#nudge-count'), '1');
+
+  // Both quotas sit at one while the clock advances; neither climbs further.
+  await advanceHelperClock(120_000);
+  await delay(300);
+  assert.equal(await helperPage.text('#undo-count'), '1');
+  assert.equal(await helperPage.text('#nudge-count'), '1');
+  assert.equal(
+    await helperPage.evaluate('document.querySelector("#undo-ring").classList.contains("is-active")'),
+    false,
+  );
+  assert.equal(
+    await helperPage.evaluate('document.querySelector("#nudge-ring").classList.contains("is-active")'),
+    false,
+  );
+
+  // The restored undo can be used again once there is another pour.
+  await playSolutionMove(helperPage, HELPER_SOLUTION[0], 1, 'click');
+  await waitForTurnToSettle(helperPage, HELPER_SOLUTION[1], 1, 'click');
+  assert.equal(
+    await helperPage.evaluate('document.querySelector("#undo-btn").disabled'),
+    false,
+    'the restored undo should be usable',
+  );
+
+  // Restart resets quotas and timers to the starting state for this tier.
   await helperPage.clickSelector('#restart-btn');
   await helperPage.waitFor(
     `document.querySelector('#move-count').textContent === '0' &&
-      document.querySelector('#undo-count').textContent === '2' &&
-      document.querySelector('#nudge-count').textContent === '1'`,
-    { label: 'restart resets the helper budgets' },
+      document.querySelector('#undo-count').textContent === '1' &&
+      document.querySelector('#nudge-count').textContent === '0' &&
+      document.querySelector('#nudge-ring').classList.contains('is-active') &&
+      !document.querySelector('#undo-ring').classList.contains('is-active')`,
+    { label: 'restart resets helper quotas and timers' },
   );
   const helperReset = await helperPage.evaluate(`(() => ({
     undoDisabled: document.querySelector('#undo-btn').disabled,
@@ -1985,16 +2105,19 @@ try {
     message: document.querySelector('#shelf-message').textContent,
   }))()`);
   assert.equal(helperReset.undoDisabled, true, 'reset undo waits for a pour');
-  assert.equal(helperReset.nudgeDisabled, false);
-  assert.equal(helperReset.undoLabel, 'Undo, 2 uses left');
-  assert.equal(helperReset.nudgeLabel, 'Nudge, 1 use left');
-  assert.match(helperReset.message, /You have 2 undos and 1 nudge for this blend/);
+  assert.equal(helperReset.nudgeDisabled, true, 'reset nudge starts empty and recharging');
+  assert.equal(helperReset.undoLabel, 'Undo, 1 use left');
+  assert.equal(helperReset.nudgeLabel, 'Nudge, recharging. One use returns in 60 seconds.');
+  assert.equal(
+    helperReset.message,
+    'A fresh start. The bottles are just as they began. You have 1 undo. A nudge will be ready in one minute.',
+  );
 
   assertLocalRequests(helperPage, staticServer.url, 'helper page');
   assert.deepEqual(helperPage.pageErrors, [], 'helper page has no console errors');
   await helperPage.close();
   console.log(
-    '  ✓ hard-tier helpers — finite undo/nudge budgets, spent uses, and restart refill',
+    '  ✓ recharging helpers — full/half rings, one-use refill at zero, no extra accrual, restart reset',
   );
 
   // ============================================================

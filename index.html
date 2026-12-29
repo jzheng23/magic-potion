@@ -166,11 +166,23 @@
 
           <div class="actions" aria-label="Shelf controls">
             <button class="btn" id="undo-btn" type="button" title="Undo the last pour (U)" disabled>
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-undo"/></svg>
+              <span class="btn__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-undo"/></svg>
+                <svg class="cooldown-ring" id="undo-ring" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+                  <circle class="cooldown-ring__track" cx="14" cy="14" r="11.5"/>
+                  <circle class="cooldown-ring__value" id="undo-ring-value" cx="14" cy="14" r="11.5" pathLength="100"/>
+                </svg>
+              </span>
               <span class="btn__label">Undo<span class="action-count" id="undo-count" hidden></span></span>
             </button>
             <button class="btn" id="hint-btn" type="button" title="A small nudge (H)">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-spark"/></svg>
+              <span class="btn__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-spark"/></svg>
+                <svg class="cooldown-ring" id="nudge-ring" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+                  <circle class="cooldown-ring__track" cx="14" cy="14" r="11.5"/>
+                  <circle class="cooldown-ring__value" id="nudge-ring-value" cx="14" cy="14" r="11.5" pathLength="100"/>
+                </svg>
+              </span>
               <span class="btn__label">Nudge<span class="action-count" id="nudge-count" hidden></span></span>
             </button>
             <button class="btn" id="restart-btn" type="button" title="Restart this blend and reset undos and nudges (R)">
@@ -180,7 +192,7 @@
           </div>
         </section>
 
-        <p class="quiet-note">No clocks, lives, or scores. Your garden saves only on this device.</p>
+        <p class="quiet-note">No level clock, lives, or scores. Your garden saves only on this device.</p>
       </main>
 
       <footer class="site-footer">
@@ -188,7 +200,7 @@
         <span aria-hidden="true">·</span>
         <span>By Jian Zheng</span>
         <span aria-hidden="true">·</span>
-        <span>v0.5.0</span>
+        <span>v0.6.0</span>
         <span aria-hidden="true">·</span>
         <span>Made with DeepSeek</span>
       </footer>
@@ -239,9 +251,10 @@
         </div>
 
         <p class="help-note">
-          No clocks, lives, or scores. Restart is always free and resets your help. Undo and Nudge
-          are unavailable in Gentle and Easy blends; harder blends include a small number of each.
-          Sound can be switched off in Pause &amp; settings.
+          No level clock, lives, or scores. Restart is always free and resets your help. Undo and Nudge
+          are unavailable in Gentle and Easy blends. On harder blends, an empty quota shows a
+          60-second ring around its icon; when the ring finishes, one use returns. Recharging stops
+          as soon as the count is above zero. Sound can be switched off in Pause &amp; settings.
         </p>
 
         <div class="result-actions result-actions--single">
