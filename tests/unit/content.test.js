@@ -92,10 +92,23 @@ test('the eight virtue colours and marks are fixed and unique', () => {
   ]);
   assert.equal(new Set(VIRTUE_LIST.map((virtue) => virtue.color)).size, 8);
   assert.equal(new Set(VIRTUE_LIST.map((virtue) => virtue.motif)).size, 8);
+  const expectedPalette = {
+    love: ['#A6466C', '#79304D'],
+    courage: ['#C79334', '#966D23'],
+    kindness: ['#568C60', '#3C6443'],
+    power: ['#B64B31', '#853420'],
+    politeness: ['#A080C4', '#7E50B2'],
+    wisdom: ['#3C688F', '#274662'],
+    patience: ['#8C8844', '#615E2D'],
+    hope: ['#338E8B', '#205F5D'],
+  };
   for (const virtue of VIRTUE_LIST) {
     assert.match(virtue.color, /^#[0-9A-F]{6}$/i);
+    assert.match(virtue.deep, /^#[0-9A-F]{6}$/i);
+    assert.deepEqual([virtue.color, virtue.deep], expectedPalette[virtue.id]);
     assert.equal(virtue.id, virtue.id.toLowerCase());
   }
+  assert.equal(new Set(VIRTUE_LIST.map((virtue) => virtue.deep)).size, 8);
 });
 
 test('the single bundled pour clip is present and compact', async () => {
@@ -111,7 +124,7 @@ test('developer credits and version stay in sync across the app and README', asy
   const packageJson = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
 
   assert.equal(packageJson.author, 'Jian Zheng');
-  assert.equal(packageJson.version, '0.6.0');
+  assert.equal(packageJson.version, '0.6.1');
   assert.equal(packageJson.homepage, 'https://jzheng23.github.io/magic-potion/');
   assert.match(html, /<meta name="author" content="Jian Zheng">/);
   assert.match(html, /By Jian Zheng/);

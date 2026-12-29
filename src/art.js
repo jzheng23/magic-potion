@@ -179,7 +179,7 @@ export function lessonArtSvg(step) {
       ${lessonSpark(43, 28, 0.8)}
       ${lessonSpark(119, 57, 0.6)}`;
   } else if (step === 2) {
-    const green = getVirtue('kindness')?.color ?? '#819E87';
+    const green = getVirtue('kindness')?.color ?? '#568C60';
     body = `
       ${bottle('2-a', { x: 10, y: 13, scale: 0.66, layers: ['love', 'courage', 'kindness', 'kindness'] })}
       ${bottle('2-b', { x: 92, y: 19, scale: 0.66, layers: ['kindness'] })}

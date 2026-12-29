@@ -2,7 +2,7 @@
 
 **A quiet twenty-blend pouring puzzle by Jian Zheng.**
 
-Version **0.6.0** · Made with **DeepSeek**
+Version **0.6.1** · Made with **DeepSeek**
 
 [Play in your browser](https://jzheng23.github.io/magic-potion/) · [View source](https://github.com/jzheng23/magic-potion)
 
@@ -13,6 +13,7 @@ Fill a bottle with four drops of one color and watch it glow, chime, and fade aw
 ## Highlights
 
 - **20 blends** with one empty bottle and shortest solutions from 8 to 27 pours.
+- **Clearer palette:** the final "Clear jewel" colors keep the muted feel while separating every virtue more clearly; the white motifs and names are unchanged.
 - **Settling sequence:** glow, four-note chime, airy fade, then a lit legend. Multi-bottle colors show multiple swatches under one shared label.
 - **Recharging help:** Undo/Nudge are unavailable in Gentle and Easy blends. Starting quotas are Thoughtful 1 undo + 0 nudge, Deep 2 + 1, Hushed 3 + 1, and Moonlit 4 + 2. When a quota reaches 0, a 60-second ring drains around its icon (half full at 30 seconds); one use returns each minute, then recharging stops until the count is 0 again. Restart is always free and resets quotas and timers.
 - **Gentle features:** tutorial, blend picker, unlock-all, local save, sound toggle, pause/settings, and optional break reminders. A stuck shelf no longer interrupts with a pop-up.
