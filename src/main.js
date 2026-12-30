@@ -8,7 +8,7 @@ import {
   topOf,
 } from './engine.js';
 import { findHint } from './solver.js';
-import { bottleSvg, resultArtSvg, lessonArtSvg } from './art.js';
+import { bottleSvg, resultArtSvg } from './art.js';
 import { SoundKit } from './audio.js';
 import {
   advanceHelperCooldowns,
@@ -78,6 +78,7 @@ const elements = {
   restartBtn: document.querySelector('#restart-btn'),
   levelsBtn: document.querySelector('#levels-btn'),
   soundBtn: document.querySelector('#sound-btn'),
+  helpBtn: document.querySelector('#help-btn'),
   pauseBtn: document.querySelector('#pause-btn'),
   footerHelpBtn: document.querySelector('#footer-help-btn'),
   helpDialog: document.querySelector('#help-dialog'),
@@ -217,7 +218,7 @@ function showToast(text) {
   }, 3200);
 }
 
-/* ---------- Intro, legend and lesson art ---------- */
+/* ---------- Intro and legend ---------- */
 
 function renderIntro() {
   elements.eyebrow.textContent = `Blend ${padTwo(app.level.id)} of ${LEVELS.length} · ${app.level.difficultyLabel}`;
@@ -237,12 +238,6 @@ function renderLegend() {
     ),
     newlyLit: app.newlyLit,
   });
-}
-
-function renderLessonArt() {
-  for (const holder of document.querySelectorAll('[data-lesson-art]')) {
-    holder.innerHTML = lessonArtSvg(Number(holder.dataset.lessonArt));
-  }
 }
 
 /* ---------- The river of bottles ---------- */
@@ -1403,7 +1398,6 @@ function requestHint() {
 /* ---------- Shell interactions ---------- */
 
 function renderShell() {
-  renderLessonArt();
   syncSoundUi();
   syncSettingsUi();
 }
@@ -1488,6 +1482,7 @@ elements.restartBtn.addEventListener('click', () => restartGame());
 elements.levelsBtn.addEventListener('click', openLevels);
 elements.pauseBtn.addEventListener('click', openPause);
 elements.soundBtn.addEventListener('click', toggleSound);
+elements.helpBtn.addEventListener('click', () => openHelp());
 elements.footerHelpBtn.addEventListener('click', () => openHelp());
 
 elements.helpClose.addEventListener('click', () => elements.helpDialog.close());

@@ -121,6 +121,10 @@
             <svg class="sound-icon sound-icon--off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-sound-off"/></svg>
             <span class="top-btn__label">Sound</span>
           </button>
+          <button class="top-btn" id="help-btn" type="button" aria-label="How to play" title="How to play (?)">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-help"/></svg>
+            <span class="top-btn__label">Help</span>
+          </button>
           <button class="top-btn" id="pause-btn" type="button" aria-label="Pause and settings" title="Pause &amp; settings (P)">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-pause"/></svg>
             <span class="top-btn__label">Pause</span>
@@ -200,7 +204,7 @@
         <span aria-hidden="true">·</span>
         <span>By Jian Zheng</span>
         <span aria-hidden="true">·</span>
-        <span>v0.7.0</span>
+        <span>v0.8.0</span>
         <span aria-hidden="true">·</span>
         <span>Made with DeepSeek</span>
       </footer>
@@ -211,50 +215,27 @@
         <button class="dialog__close" id="help-close" type="button" aria-label="Close help">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg>
         </button>
-        <p class="eyebrow">A little lesson</p>
-        <h2 id="help-title">The gentlest way to pour</h2>
-        <p class="dialog__copy" id="help-intro">
-          Two taps, one matching top, and four drops in every bottle. That is the whole craft.
-        </p>
+        <p class="eyebrow">Help</p>
+        <h2 id="help-title">How to play</h2>
+        <p class="dialog__copy" id="help-intro">Tap two bottles to pour.</p>
 
-        <div class="lessons">
-          <article class="lesson">
-            <div class="lesson__art" data-lesson-art="1"></div>
-            <span class="lesson__number" aria-hidden="true">1</span>
-            <h3>Lift a bottle</h3>
-            <p>Tap or click a bottle with potion in it. Its top drop is ready to travel.</p>
-          </article>
-          <article class="lesson">
-            <div class="lesson__art" data-lesson-art="2"></div>
-            <span class="lesson__number" aria-hidden="true">2</span>
-            <h3>Find its match</h3>
-            <p>Tap a second bottle. It pours only if that bottle is empty, or its top color and mark match.</p>
-          </article>
-          <article class="lesson">
-            <div class="lesson__art" data-lesson-art="3"></div>
-            <span class="lesson__number" aria-hidden="true">3</span>
-            <h3>Let them settle</h3>
-            <p>Fill a bottle with four drops of one color. It glows, sounds, then fades away and lights its legend.</p>
-          </article>
-        </div>
-
-        <div class="shortcut-grid" aria-label="Keyboard shortcuts">
-          <span><kbd>Tab</kbd> / <kbd>←</kbd> <kbd>→</kbd> move</span>
-          <span><kbd>Enter</kbd> / <kbd>Space</kbd> select &amp; pour</span>
-          <span><kbd>U</kbd> undo</span>
-          <span><kbd>H</kbd> nudge</span>
-          <span><kbd>R</kbd> restart</span>
-          <span><kbd>L</kbd> blends</span>
-          <span><kbd>M</kbd> sound</span>
-          <span><kbd>P</kbd> pause</span>
-          <span><kbd>?</kbd> help</span>
-        </div>
+        <ol class="help-rules">
+          <li class="help-rule">
+            <span class="help-rule__number" aria-hidden="true">1</span>
+            <span>Tap a bottle to lift its top drop.</span>
+          </li>
+          <li class="help-rule">
+            <span class="help-rule__number" aria-hidden="true">2</span>
+            <span>Tap another: empty, or the same color and mark.</span>
+          </li>
+          <li class="help-rule">
+            <span class="help-rule__number" aria-hidden="true">3</span>
+            <span>Four matching drops settle the bottle and light its legend.</span>
+          </li>
+        </ol>
 
         <p class="help-note">
-          No level clock, lives, or scores. Restart is always free and resets your help. Undo and Nudge
-          are unavailable in Gentle and Easy blends. On harder blends, an empty quota shows a
-          60-second ring around its icon; when the ring finishes, one use returns. Recharging stops
-          as soon as the count is above zero. Sound can be switched off in Pause &amp; settings.
+          No clock, lives, or scores. Restart is always free. Undo and Nudge appear on harder blends.
         </p>
 
         <div class="result-actions result-actions--single">

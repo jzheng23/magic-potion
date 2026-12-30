@@ -765,16 +765,17 @@ try {
   await desktop.waitFor('document.querySelector("#help-dialog").open', {
     label: 'first-run tutorial',
   });
-  assert.equal(await desktop.text('#help-title'), 'The gentlest way to pour');
+  assert.equal(await desktop.text('#help-title'), 'How to play');
   assert.equal(await desktop.text('#help-primary'), 'Begin blending');
   assert.equal(
-    await desktop.evaluate('document.querySelectorAll("[data-lesson-art] svg").length'),
+    await desktop.evaluate('document.querySelectorAll(".help-rule").length'),
     3,
-    'tutorial should show three original lesson drawings',
+    'help should stay to three short steps',
   );
-  assert.ok(
-    (await desktop.evaluate('document.querySelectorAll(".shortcut-grid kbd").length')) >= 8,
-    'tutorial should list keyboard shortcuts',
+  assert.equal(
+    await desktop.evaluate('document.querySelectorAll(".shortcut-grid, [data-lesson-art]").length'),
+    0,
+    'help should not carry the old long tutorial',
   );
   await desktop.screenshot('desktop-tutorial.png', 250);
   await desktop.clickSelector('#help-primary');
@@ -1251,6 +1252,30 @@ try {
   assert.equal((await readSave(desktop)).settings.sound, true);
   assert.equal(await desktop.evaluate('document.querySelectorAll("#virtue-legend .is-lit").length'), 0);
 
+  // The header Help button reopens the short rule card anytime, in place.
+  await desktop.clickSelector('#help-btn');
+  await desktop.waitFor('document.querySelector("#help-dialog").open', {
+    label: 'header Help opens the rules',
+  });
+  assert.equal(await desktop.text('#help-title'), 'How to play');
+  assert.equal(await desktop.text('#help-primary'), 'Close');
+  assert.equal(
+    await desktop.evaluate('document.querySelectorAll(".help-rule").length'),
+    3,
+    'the help page should stay brief',
+  );
+  await desktop.screenshot('desktop-help.png', 150);
+  await desktop.clickSelector('#help-primary');
+  await desktop.waitFor('!document.querySelector("#help-dialog").open', {
+    label: 'help closed from the header',
+  });
+  assert.equal(
+    await desktop.text('#level-title'),
+    'Morning Dew',
+    'opening help should not change the blend',
+  );
+  assert.equal(await desktop.text('#move-count'), '0');
+
   // Level picker: sequential unlocking and completion state.
   await desktop.clickSelector('#levels-btn');
   await desktop.waitFor('document.querySelector("#levels-dialog").open', {
@@ -1707,6 +1732,29 @@ try {
   await narrow.tapSelector('#help-primary');
   await narrow.waitFor('!document.querySelector("#help-dialog").open', {
     label: '320 tutorial dismissed',
+  });
+  await narrow.tapSelector('#help-btn');
+  await narrow.waitFor('document.querySelector("#help-dialog").open', {
+    label: '320 header Help opens the rules',
+  });
+  const narrowHelp = await narrow.evaluate(`(() => {
+    const dialog = document.querySelector('#help-dialog');
+    const rect = dialog.getBoundingClientRect();
+    return {
+      title: document.querySelector('#help-title').textContent,
+      rules: dialog.querySelectorAll('.help-rule').length,
+      fits: rect.left >= 0 && rect.right <= window.innerWidth && rect.top >= 0 && rect.bottom <= window.innerHeight,
+      noHorizontalScroll: dialog.scrollWidth <= dialog.clientWidth,
+    };
+  })()`);
+  assert.equal(narrowHelp.title, 'How to play');
+  assert.equal(narrowHelp.rules, 3);
+  assert.equal(narrowHelp.fits, true, '320px help should fit the viewport');
+  assert.equal(narrowHelp.noHorizontalScroll, true, '320px help should not scroll sideways');
+  await narrow.screenshot('phone-320-help.png', 150);
+  await narrow.tapSelector('#help-primary');
+  await narrow.waitFor('!document.querySelector("#help-dialog").open', {
+    label: '320 header Help closed',
   });
   assert.equal(await narrow.overflowsHorizontally(), false, '320px phone has no horizontal overflow');
   assert.equal(

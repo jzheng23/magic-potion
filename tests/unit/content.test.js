@@ -144,7 +144,7 @@ test('developer credits and version stay in sync across the app and README', asy
   const packageJson = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
 
   assert.equal(packageJson.author, 'Jian Zheng');
-  assert.equal(packageJson.version, '0.7.0');
+  assert.equal(packageJson.version, '0.8.0');
   assert.equal(packageJson.homepage, 'https://jzheng23.github.io/magic-potion/');
   assert.match(html, /<meta name="author" content="Jian Zheng">/);
   assert.match(html, /By Jian Zheng/);
