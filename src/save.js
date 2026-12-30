@@ -8,6 +8,7 @@ export const SAVE_KEY = 'magic-potion.save.v2';
 export const LEGACY_SAVE_KEY = 'magic-potion.save.v1';
 export const SAVE_VERSION = 2;
 export const BREAK_OPTIONS = Object.freeze([0, 5, 10, 20]);
+export const HELPER_REFRESH_OPTIONS = Object.freeze([10, 30, 60]);
 
 /**
  * The 20-blend save format numbered blends 1-20. In the 40-blend library the
@@ -41,6 +42,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   sound: true,
   unlockAll: false,
   breakMinutes: 10,
+  unlimitedUndo: false,
+  undoRefreshSeconds: 60,
+  unlimitedNudge: false,
+  nudgeRefreshSeconds: 60,
 });
 
 function defaultStorage() {
@@ -57,6 +62,10 @@ function asBoolean(value, fallback) {
 
 function asBreakMinutes(value, fallback = DEFAULT_SETTINGS.breakMinutes) {
   return BREAK_OPTIONS.includes(value) ? value : fallback;
+}
+
+function asHelperRefresh(value, fallback) {
+  return HELPER_REFRESH_OPTIONS.includes(value) ? value : fallback;
 }
 
 export function defaultSettings() {
@@ -81,6 +90,22 @@ export function normalizeSettings(raw) {
     breakMinutes: asBreakMinutes(
       source.breakMinutes,
       DEFAULT_SETTINGS.breakMinutes,
+    ),
+    unlimitedUndo: asBoolean(
+      source.unlimitedUndo,
+      DEFAULT_SETTINGS.unlimitedUndo,
+    ),
+    undoRefreshSeconds: asHelperRefresh(
+      source.undoRefreshSeconds,
+      DEFAULT_SETTINGS.undoRefreshSeconds,
+    ),
+    unlimitedNudge: asBoolean(
+      source.unlimitedNudge,
+      DEFAULT_SETTINGS.unlimitedNudge,
+    ),
+    nudgeRefreshSeconds: asHelperRefresh(
+      source.nudgeRefreshSeconds,
+      DEFAULT_SETTINGS.nudgeRefreshSeconds,
     ),
   };
 }

@@ -16,6 +16,7 @@ import {
   hasActiveHelperCooldown,
   helperCooldownFor,
   spendHelper,
+  updateHelperOptions,
 } from './helpers.js';
 import {
   countSettledVirtues,
@@ -81,6 +82,7 @@ const elements = {
   helpBtn: document.querySelector('#help-btn'),
   pauseBtn: document.querySelector('#pause-btn'),
   footerHelpBtn: document.querySelector('#footer-help-btn'),
+  footerOptionsBtn: document.querySelector('#footer-options-btn'),
   helpDialog: document.querySelector('#help-dialog'),
   helpClose: document.querySelector('#help-close'),
   helpPrimary: document.querySelector('#help-primary'),
@@ -94,11 +96,21 @@ const elements = {
   pauseDialog: document.querySelector('#pause-dialog'),
   pauseClose: document.querySelector('#pause-close'),
   pauseReturn: document.querySelector('#pause-return'),
+  pauseOptionsBtn: document.querySelector('#pause-options-btn'),
   pauseHelpBtn: document.querySelector('#pause-help-btn'),
   clearProgressBtn: document.querySelector('#clear-progress-btn'),
   settingSound: document.querySelector('#setting-sound'),
   settingBreak: document.querySelector('#setting-break'),
   settingUnlock: document.querySelector('#setting-unlock'),
+  optionsDialog: document.querySelector('#options-dialog'),
+  optionsClose: document.querySelector('#options-close'),
+  optionsDone: document.querySelector('#options-done'),
+  settingUnlimitedUndo: document.querySelector('#setting-unlimited-undo'),
+  settingUndoRefresh: document.querySelector('#setting-undo-refresh'),
+  undoRefreshRow: document.querySelector('#undo-refresh-row'),
+  settingUnlimitedNudge: document.querySelector('#setting-unlimited-nudge'),
+  settingNudgeRefresh: document.querySelector('#setting-nudge-refresh'),
+  nudgeRefreshRow: document.querySelector('#nudge-refresh-row'),
   resetDialog: document.querySelector('#reset-dialog'),
   resetCancel: document.querySelector('#reset-cancel'),
   resetConfirm: document.querySelector('#reset-confirm'),
@@ -135,6 +147,16 @@ const app = {
   helpWasFirstRun: false,
   toastTimer: null,
 };
+
+function helperPreferences() {
+  const settings = app.save.settings;
+  return {
+    undoUnlimited: settings.unlimitedUndo,
+    nudgeUnlimited: settings.unlimitedNudge,
+    undoRefreshMs: settings.undoRefreshSeconds * 1000,
+    nudgeRefreshMs: settings.nudgeRefreshSeconds * 1000,
+  };
+}
 
 /* ---------- Small helpers ---------- */
 
@@ -320,21 +342,28 @@ function render(focusIndex) {
 }
 
 function helperSummary(helpers) {
+  if (!helpers.undoAvailable && !helpers.nudgeAvailable) {
+    return 'Undo and Nudge are unavailable in this blend.';
+  }
+  const undoPhrase = `${helpers.undoLimit} ${
+    helpers.undoLimit === 1 ? 'undo' : 'undos'
+  }`;
+  const nudgePhrase = `${helpers.nudgeLimit} ${
+    helpers.nudgeLimit === 1 ? 'nudge' : 'nudges'
+  }`;
   if (!helpers.undoAvailable) {
-    return helpers.nudgeAvailable
-      ? `You have ${helpers.nudgeLimit} ${helpers.nudgeLimit === 1 ? 'nudge' : 'nudges'} for this blend.`
-      : 'Undo and Nudge are unavailable in this blend.';
+    return `You have ${nudgePhrase} for this blend.`;
   }
-  const undoWord = helpers.undoLimit === 1 ? 'undo' : 'undos';
-  const undoPhrase = `${helpers.undoLimit} ${undoWord}`;
-  if (!helpers.nudgeAvailable) {
-    return `You have ${undoPhrase}.`;
+  if (helpers.undoUnlimited) {
+    return helpers.nudgeUnlimited
+      ? 'Undo and Nudge are unlimited.'
+      : `Undo is unlimited. You have ${nudgePhrase} for this blend.`;
   }
-  if (helpers.nudgeLimit === 0) {
-    return `You have ${undoPhrase}. A nudge will be ready in one minute.`;
+  if (helpers.nudgeUnlimited) {
+    return `You have ${undoPhrase}. Nudge is unlimited.`;
   }
-  const nudgeWord = helpers.nudgeLimit === 1 ? 'nudge' : 'nudges';
-  return `You have ${undoPhrase} and ${helpers.nudgeLimit} ${nudgeWord} for this blend.`;
+  if (!helpers.nudgeAvailable) return `You have ${undoPhrase}.`;
+  return `You have ${undoPhrase} and ${nudgePhrase} for this blend.`;
 }
 
 function helperUsesMessage(kind, left) {
@@ -346,7 +375,7 @@ function undoUnavailableMessage() {
   if (!app.helpers.undoAvailable) {
     return 'Undo is unavailable in this blend.';
   }
-  if (app.helpers.undoLeft === 0) {
+  if (!app.helpers.undoUnlimited && app.helpers.undoLeft === 0) {
     const cooldown = helperCooldownFor(app.helpers, 'undo');
     if (cooldown.active) {
       const seconds = Math.max(1, Math.ceil(cooldown.remainingMs / 1000));
@@ -362,9 +391,9 @@ function undoUnavailableMessage() {
 
 function nudgeUnavailableMessage() {
   if (!app.helpers.nudgeAvailable) {
-    return 'Nudge is unavailable in Gentle and Easy blends.';
+    return 'Nudge is unavailable in this blend.';
   }
-  if (app.helpers.nudgeLeft === 0) {
+  if (!app.helpers.nudgeUnlimited && app.helpers.nudgeLeft === 0) {
     const cooldown = helperCooldownFor(app.helpers, 'nudge');
     if (cooldown.active) {
       const seconds = Math.max(1, Math.ceil(cooldown.remainingMs / 1000));
@@ -383,7 +412,14 @@ function setHelperControlText(button, title, label) {
 }
 
 function syncHelperControls(now = Date.now()) {
-  const { undoLeft, nudgeLeft, undoAvailable, nudgeAvailable } = app.helpers;
+  const {
+    undoLeft,
+    nudgeLeft,
+    undoAvailable,
+    nudgeAvailable,
+    undoUnlimited,
+    nudgeUnlimited,
+  } = app.helpers;
   const undoOff = !undoAvailable;
   const nudgeOff = !nudgeAvailable;
   const undoCooldown = helperCooldownFor(app.helpers, 'undo', now);
@@ -391,14 +427,24 @@ function syncHelperControls(now = Date.now()) {
 
   elements.undoCount.hidden = undoOff;
   elements.nudgeCount.hidden = nudgeOff;
-  elements.undoCount.textContent = undoOff ? '' : String(undoLeft);
-  elements.nudgeCount.textContent = nudgeOff ? '' : String(nudgeLeft);
+  elements.undoCount.textContent = undoOff
+    ? ''
+    : undoUnlimited
+      ? '∞'
+      : String(undoLeft);
+  elements.nudgeCount.textContent = nudgeOff
+    ? ''
+    : nudgeUnlimited
+      ? '∞'
+      : String(nudgeLeft);
 
   elements.undoBtn.disabled =
-    undoOff || undoLeft === 0 || app.game.history.length === 0;
+    undoOff ||
+    (!undoUnlimited && undoLeft === 0) ||
+    app.game.history.length === 0;
   elements.hintBtn.disabled =
     nudgeOff ||
-    nudgeLeft === 0 ||
+    (!nudgeUnlimited && nudgeLeft === 0) ||
     app.game.status !== 'playing' ||
     app.completion !== null;
 
@@ -415,6 +461,12 @@ function syncHelperControls(now = Date.now()) {
       elements.undoBtn,
       'Undo is unavailable in this blend',
       'Undo, unavailable in this blend',
+    );
+  } else if (undoUnlimited) {
+    setHelperControlText(
+      elements.undoBtn,
+      'Undo the last pour (U) · unlimited',
+      'Undo, unlimited',
     );
   } else if (undoLeft === 0) {
     const seconds = Math.max(1, Math.ceil(undoCooldown.remainingMs / 1000));
@@ -446,8 +498,14 @@ function syncHelperControls(now = Date.now()) {
   if (nudgeOff) {
     setHelperControlText(
       elements.hintBtn,
-      'Nudge is unavailable in Gentle and Easy blends',
-      'Nudge, unavailable in Gentle and Easy blends',
+      'Nudge is unavailable in this blend',
+      'Nudge, unavailable in this blend',
+    );
+  } else if (nudgeUnlimited) {
+    setHelperControlText(
+      elements.hintBtn,
+      'A small nudge (H) · unlimited',
+      'Nudge, unlimited',
     );
   } else if (nudgeLeft === 0) {
     const seconds = Math.max(1, Math.ceil(nudgeCooldown.remainingMs / 1000));
@@ -634,6 +692,35 @@ function syncSettingsUi() {
   elements.settingBreak.value = String(app.save.settings.breakMinutes);
   elements.settingUnlock.checked = app.save.settings.unlockAll;
   elements.levelsUnlock.checked = app.save.settings.unlockAll;
+  syncOptionsUi();
+}
+
+function syncOptionsUi() {
+  const settings = app.save.settings;
+  elements.settingUnlimitedUndo.checked = settings.unlimitedUndo;
+  elements.settingUnlimitedNudge.checked = settings.unlimitedNudge;
+  elements.settingUndoRefresh.value = String(settings.undoRefreshSeconds);
+  elements.settingNudgeRefresh.value = String(settings.nudgeRefreshSeconds);
+  elements.settingUndoRefresh.disabled = settings.unlimitedUndo;
+  elements.settingNudgeRefresh.disabled = settings.unlimitedNudge;
+  elements.undoRefreshRow.classList.toggle('is-disabled', settings.unlimitedUndo);
+  elements.nudgeRefreshRow.classList.toggle('is-disabled', settings.unlimitedNudge);
+}
+
+function updateHelperSettings(patch) {
+  app.save = updateSettings(app.save, patch);
+  persistSave(app.save);
+  app.helpers = updateHelperOptions(app.helpers, helperPreferences(), Date.now());
+  refreshHelperCooldowns();
+  syncOptionsUi();
+}
+
+function openOptions() {
+  syncOptionsUi();
+  showDialog(elements.optionsDialog);
+  window.requestAnimationFrame(() => {
+    elements.optionsDone.focus({ preventScroll: true });
+  });
 }
 
 function syncSoundUi() {
@@ -703,7 +790,7 @@ function startLevel(index, { focus = 'none' } = {}) {
   app.levelIndex = index;
   app.level = LEVELS[index];
   app.game = createGame(app.level);
-  app.helpers = createHelperBudget(app.level);
+  app.helpers = createHelperBudget(app.level, Date.now(), helperPreferences());
   ensureHelperTicker();
   app.settled = new Set();
   app.newlyLit = null;
@@ -1321,10 +1408,9 @@ function handleUndo() {
   app.newlyLit = null;
   renderLegend();
   render();
-  const message = `Last pour undone. ${helperUsesMessage(
-    'undo',
-    app.helpers.undoLeft,
-  )}`;
+  const message = app.helpers.undoUnlimited
+    ? 'Last pour undone. Undo is unlimited.'
+    : `Last pour undone. ${helperUsesMessage('undo', app.helpers.undoLeft)}`;
   setMessage(message);
   announce(message);
 }
@@ -1336,7 +1422,7 @@ function restartGame({ focusFirst = false } = {}) {
   clearPourEffects();
   app.hint = null;
   app.game = createGame(app.level);
-  app.helpers = createHelperBudget(app.level);
+  app.helpers = createHelperBudget(app.level, Date.now(), helperPreferences());
   ensureHelperTicker();
   app.settled = new Set();
   app.newlyLit = null;
@@ -1377,7 +1463,7 @@ function requestHint() {
     app.hint = { from: hint.move.from, to: hint.move.to };
     render();
     const rechargeNote =
-      app.helpers.nudgeLeft === 0
+      !app.helpers.nudgeUnlimited && app.helpers.nudgeLeft === 0
         ? ' A new nudge is recharging and will return in one minute.'
         : '';
     setMessage(
@@ -1391,7 +1477,7 @@ function requestHint() {
   if (hint.kind === 'unsolvable') {
     render();
     const message =
-      app.helpers.undoLeft > 0
+      app.helpers.undoUnlimited || app.helpers.undoLeft > 0
         ? 'This shelf cannot be settled from here. Undo a pour or start again.'
         : 'This shelf cannot be settled from here. Restart to begin again.';
     setMessage(message);
@@ -1490,6 +1576,7 @@ elements.pauseBtn.addEventListener('click', openPause);
 elements.soundBtn.addEventListener('click', toggleSound);
 elements.helpBtn.addEventListener('click', () => openHelp());
 elements.footerHelpBtn.addEventListener('click', () => openHelp());
+elements.footerOptionsBtn.addEventListener('click', openOptions);
 
 elements.helpClose.addEventListener('click', () => elements.helpDialog.close());
 elements.helpPrimary.addEventListener('click', () => elements.helpDialog.close());
@@ -1528,6 +1615,7 @@ elements.pauseReturn.addEventListener('click', () => elements.pauseDialog.close(
 elements.pauseDialog.addEventListener('click', (event) => {
   if (event.target === elements.pauseDialog) elements.pauseDialog.close();
 });
+elements.pauseOptionsBtn.addEventListener('click', openOptions);
 elements.pauseHelpBtn.addEventListener('click', () => openHelp());
 elements.clearProgressBtn.addEventListener('click', () => {
   showDialog(elements.resetDialog);
@@ -1562,6 +1650,46 @@ elements.settingBreak.addEventListener('change', () => {
   });
   persistSave(app.save);
   refreshReminder();
+});
+
+elements.optionsClose.addEventListener('click', () => elements.optionsDialog.close());
+elements.optionsDone.addEventListener('click', () => elements.optionsDialog.close());
+elements.optionsDialog.addEventListener('click', (event) => {
+  if (event.target === elements.optionsDialog) elements.optionsDialog.close();
+});
+elements.settingUnlimitedUndo.addEventListener('change', () => {
+  updateHelperSettings({ unlimitedUndo: elements.settingUnlimitedUndo.checked });
+  setMessage(helperSummary(app.helpers));
+  announce(
+    app.save.settings.unlimitedUndo
+      ? 'Unlimited undo is on.'
+      : 'Unlimited undo is off.',
+  );
+});
+elements.settingUnlimitedNudge.addEventListener('change', () => {
+  updateHelperSettings({ unlimitedNudge: elements.settingUnlimitedNudge.checked });
+  setMessage(helperSummary(app.helpers));
+  announce(
+    app.save.settings.unlimitedNudge
+      ? 'Unlimited nudge is on.'
+      : 'Unlimited nudge is off.',
+  );
+});
+elements.settingUndoRefresh.addEventListener('change', () => {
+  updateHelperSettings({
+    undoRefreshSeconds: Number(elements.settingUndoRefresh.value),
+  });
+  announce(
+    `Undo refresh is now ${app.save.settings.undoRefreshSeconds} seconds.`,
+  );
+});
+elements.settingNudgeRefresh.addEventListener('change', () => {
+  updateHelperSettings({
+    nudgeRefreshSeconds: Number(elements.settingNudgeRefresh.value),
+  });
+  announce(
+    `Nudge refresh is now ${app.save.settings.nudgeRefreshSeconds} seconds.`,
+  );
 });
 
 elements.resultPrimary.addEventListener('click', () => {
@@ -1604,6 +1732,7 @@ for (const dialog of [
   elements.helpDialog,
   elements.levelsDialog,
   elements.pauseDialog,
+  elements.optionsDialog,
   elements.resetDialog,
   elements.resultDialog,
 ]) {

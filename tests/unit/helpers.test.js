@@ -10,88 +10,87 @@ import {
   helperCooldownFor,
   helperLimitsForLevel,
   spendHelper,
+  updateHelperOptions,
 } from '../../src/helpers.js';
 
-test('undo is available in every tier while Gentle and Easy keep nudge unavailable', () => {
-  const easyLevels = LEVELS.filter((item) => item.difficulty <= 2);
-  assert.ok(easyLevels.some((item) => item.difficultyLabel === 'Gentle'));
-  assert.ok(easyLevels.some((item) => item.difficultyLabel === 'Easy'));
+test('every tier starts with undo and nudge available at the expanded quotas', () => {
+  assert.deepEqual(HELPER_LIMITS_BY_DIFFICULTY, {
+    1: { undo: 1, nudge: 1, undoAvailable: true, nudgeAvailable: true },
+    2: { undo: 1, nudge: 1, undoAvailable: true, nudgeAvailable: true },
+    3: { undo: 2, nudge: 1, undoAvailable: true, nudgeAvailable: true },
+    4: { undo: 3, nudge: 2, undoAvailable: true, nudgeAvailable: true },
+    5: { undo: 4, nudge: 2, undoAvailable: true, nudgeAvailable: true },
+    6: { undo: 5, nudge: 3, undoAvailable: true, nudgeAvailable: true },
+  });
 
-  for (const level of easyLevels) {
+  const gentleLevels = LEVELS.filter((item) => item.difficulty <= 2);
+  assert.ok(gentleLevels.some((item) => item.difficultyLabel === 'Gentle'));
+  assert.ok(gentleLevels.some((item) => item.difficultyLabel === 'Easy'));
+
+  for (const level of gentleLevels) {
     assert.deepEqual(helperLimitsForLevel(level), {
       undo: 1,
-      nudge: 0,
+      nudge: 1,
       undoAvailable: true,
-      nudgeAvailable: false,
+      nudgeAvailable: true,
     });
     const budget = createHelperBudget(level, 1_000);
     assert.equal(budget.undoLeft, 1);
-    assert.equal(budget.nudgeLeft, 0);
-    assert.equal(budget.undoAvailable, true);
-    assert.equal(budget.nudgeAvailable, false);
+    assert.equal(budget.nudgeLeft, 1);
+    assert.equal(budget.undoUnlimited, false);
+    assert.equal(budget.nudgeUnlimited, false);
+    assert.equal(budget.undoRefreshMs, HELPER_RECHARGE_MS);
+    assert.equal(budget.nudgeRefreshMs, HELPER_RECHARGE_MS);
     assert.equal(budget.undoReadyAt, null);
     assert.equal(budget.nudgeReadyAt, null);
     assert.equal(hasActiveHelperCooldown(budget), false);
-    assert.equal(spendHelper(budget, 'nudge', 1_000), budget);
-
-    const spent = spendHelper(budget, 'undo', 2_000);
-    assert.equal(spent.undoLeft, 0);
-    assert.equal(spent.undoReadyAt, 62_000);
-    assert.equal(hasActiveHelperCooldown(spent), true);
-    assert.equal(budget.undoLeft, 1, 'the previous budget is untouched');
-
-    const restored = advanceHelperCooldowns(spent, 62_000);
-    assert.equal(restored.undoLeft, 1);
-    assert.equal(restored.undoReadyAt, null);
+    assert.deepEqual(helperCooldownFor(budget, 'undo', 1_000), {
+      active: false,
+      remainingMs: 0,
+      fraction: 0,
+    });
   }
 });
 
-test('each tier starts with the extra undo and zero nudges begin a cooldown', () => {
-  assert.deepEqual(HELPER_LIMITS_BY_DIFFICULTY, {
-    1: { undo: 1, nudge: 0, undoAvailable: true, nudgeAvailable: false },
-    2: { undo: 1, nudge: 0, undoAvailable: true, nudgeAvailable: false },
-    3: { undo: 2, nudge: 0, undoAvailable: true, nudgeAvailable: true },
-    4: { undo: 3, nudge: 1, undoAvailable: true, nudgeAvailable: true },
-    5: { undo: 4, nudge: 1, undoAvailable: true, nudgeAvailable: true },
-    6: { undo: 5, nudge: 2, undoAvailable: true, nudgeAvailable: true },
-  });
-
-  const thoughtful = LEVELS.find((item) => item.name === 'Lavender Hour');
-  assert.equal(thoughtful.difficultyLabel, 'Thoughtful');
-  const now = 1_000;
-  const budget = createHelperBudget(thoughtful, now);
+test('default budgets start full with sixty-second refresh delays', () => {
+  const thoughtful = LEVELS.find((item) => item.difficulty === 3);
+  const budget = createHelperBudget(thoughtful, 1_000);
   assert.deepEqual(budget, {
     undoLeft: 2,
-    nudgeLeft: 0,
+    nudgeLeft: 1,
     undoLimit: 2,
-    nudgeLimit: 0,
+    nudgeLimit: 1,
     undoAvailable: true,
     nudgeAvailable: true,
+    undoUnlimited: false,
+    nudgeUnlimited: false,
+    undoRefreshMs: 60_000,
+    nudgeRefreshMs: 60_000,
     undoReadyAt: null,
-    nudgeReadyAt: now + HELPER_RECHARGE_MS,
+    nudgeReadyAt: null,
   });
-  assert.equal(hasActiveHelperCooldown(budget), true);
-  assert.deepEqual(helperCooldownFor(budget, 'nudge', now), {
-    active: true,
-    remainingMs: 60_000,
-    fraction: 1,
-  });
+  assert.equal(hasActiveHelperCooldown(budget), false);
 
-  const deep = LEVELS.find((item) => item.name === 'Riverwake');
-  const deepBudget = createHelperBudget(deep, now);
+  const deep = LEVELS.find((item) => item.difficulty === 4);
+  const deepBudget = createHelperBudget(deep, 1_000);
   assert.equal(deepBudget.undoLeft, 3);
-  assert.equal(deepBudget.nudgeLeft, 1);
-  assert.equal(deepBudget.undoReadyAt, null);
-  assert.equal(deepBudget.nudgeReadyAt, null);
-  assert.equal(hasActiveHelperCooldown(deepBudget), false);
+  assert.equal(deepBudget.nudgeLeft, 2);
+
+  const moonlit = LEVELS.find((item) => item.difficulty === 6);
+  const moonlitBudget = createHelperBudget(moonlit, 1_000);
+  assert.equal(moonlitBudget.undoLeft, 5);
+  assert.equal(moonlitBudget.nudgeLeft, 3);
 });
 
-test('the ring is full at 60 seconds, half at 30, and a full empty minute restores one use', () => {
-  const level = LEVELS.find((item) => item.name === 'Lavender Hour');
+test('a full ring refills exactly one use after the configured delay', () => {
+  const level = LEVELS.find((item) => item.difficulty === 3);
   const start = 1_000;
   let budget = createHelperBudget(level, start);
+  budget = spendHelper(budget, 'nudge', start);
 
-  // Nudge starts at zero: full ring now, half after 30 s, empty at 60 s.
+  assert.equal(budget.nudgeLeft, 0);
+  assert.equal(budget.nudgeReadyAt, start + HELPER_RECHARGE_MS);
+  assert.equal(hasActiveHelperCooldown(budget), true);
   assert.equal(helperCooldownFor(budget, 'nudge', start).fraction, 1);
   assert.equal(
     helperCooldownFor(budget, 'nudge', start + 30_000).fraction,
@@ -103,36 +102,38 @@ test('the ring is full at 60 seconds, half at 30, and a full empty minute restor
     fraction: 0,
   });
 
-  // One tick before the minute is up, nothing has been restored.
+  // One tick before the wait is up, nothing has been restored.
   assert.equal(
     advanceHelperCooldowns(budget, start + HELPER_RECHARGE_MS - 1),
     budget,
   );
-  budget = advanceHelperCooldowns(budget, start + HELPER_RECHARGE_MS);
-  assert.equal(budget.nudgeLeft, 1);
-  assert.equal(budget.nudgeReadyAt, null);
-  assert.equal(hasActiveHelperCooldown(budget), false);
+  const restored = advanceHelperCooldowns(budget, start + HELPER_RECHARGE_MS);
+  assert.equal(restored.nudgeLeft, 1);
+  assert.equal(restored.nudgeReadyAt, null);
+  assert.equal(hasActiveHelperCooldown(restored), false);
 
   // It stays at one indefinitely while untouched.
-  budget = advanceHelperCooldowns(budget, start + 300_000);
-  assert.equal(budget.nudgeLeft, 1);
-  assert.equal(budget.nudgeReadyAt, null);
+  const idle = advanceHelperCooldowns(restored, start + 300_000);
+  assert.equal(idle.nudgeLeft, 1);
+  assert.equal(idle.nudgeReadyAt, null);
 
-  // Spending that restored use starts a fresh minute.
-  budget = spendHelper(budget, 'nudge', start + 300_000);
-  assert.equal(budget.nudgeLeft, 0);
-  assert.equal(budget.nudgeReadyAt, start + 360_000);
+  // Spending that restored use starts a fresh wait.
+  const again = spendHelper(idle, 'nudge', start + 300_000);
+  assert.equal(again.nudgeLeft, 0);
+  assert.equal(again.nudgeReadyAt, start + 360_000);
   assert.equal(
-    helperCooldownFor(budget, 'nudge', start + 330_000).fraction,
+    helperCooldownFor(again, 'nudge', start + 330_000).fraction,
     0.5,
   );
 });
 
 test('spending is immutable, and higher starting quotas only start a cooldown at zero', () => {
-  const level = LEVELS.find((item) => item.name === 'Riverwake');
+  const level = LEVELS.find((item) => item.difficulty === 4);
   const initial = createHelperBudget(level, 1_000);
   assert.equal(initial.undoLeft, 3);
+  assert.equal(initial.nudgeLeft, 2);
   assert.equal(initial.undoReadyAt, null);
+  assert.equal(initial.nudgeReadyAt, null);
 
   const twoLeft = spendHelper(initial, 'undo', 2_000);
   assert.equal(twoLeft.undoLeft, 2);
@@ -155,4 +156,94 @@ test('spending is immutable, and higher starting quotas only start a cooldown at
   const restored = advanceHelperCooldowns(empty, 64_000);
   assert.equal(restored.undoLeft, 1, 'an empty quota restores only one use');
   assert.equal(restored.undoReadyAt, null);
+});
+
+test('refresh preferences set the wait for each helper independently', () => {
+  const level = LEVELS.find((item) => item.difficulty === 3);
+  const budget = createHelperBudget(level, 1_000, {
+    undoRefreshMs: 30_000,
+    nudgeRefreshMs: 10_000,
+  });
+
+  const nudgeEmpty = spendHelper(budget, 'nudge', 2_000);
+  assert.equal(nudgeEmpty.nudgeLeft, 0);
+  assert.equal(nudgeEmpty.nudgeReadyAt, 12_000);
+  assert.equal(helperCooldownFor(nudgeEmpty, 'nudge', 7_000).fraction, 0.5);
+  assert.equal(advanceHelperCooldowns(nudgeEmpty, 11_999), nudgeEmpty);
+  assert.equal(advanceHelperCooldowns(nudgeEmpty, 12_000).nudgeLeft, 1);
+
+  const undoOne = spendHelper(budget, 'undo', 2_000);
+  assert.equal(undoOne.undoLeft, 1);
+  assert.equal(undoOne.undoReadyAt, null);
+  const undoEmpty = spendHelper(undoOne, 'undo', 3_000);
+  assert.equal(undoEmpty.undoLeft, 0);
+  assert.equal(undoEmpty.undoReadyAt, 33_000);
+  assert.equal(helperCooldownFor(undoEmpty, 'undo', 18_000).fraction, 0.5);
+  assert.equal(advanceHelperCooldowns(undoEmpty, 33_000).undoLeft, 1);
+
+  // Changing the delay mid-countdown keeps the ring at the same fraction.
+  const adjusted = updateHelperOptions(
+    nudgeEmpty,
+    { nudgeRefreshMs: 60_000 },
+    7_000,
+  );
+  assert.equal(adjusted.nudgeRefreshMs, 60_000);
+  assert.equal(adjusted.nudgeReadyAt, 37_000);
+  assert.equal(helperCooldownFor(adjusted, 'nudge', 7_000).fraction, 0.5);
+  assert.equal(advanceHelperCooldowns(adjusted, 37_000).nudgeLeft, 1);
+  assert.equal(budget.nudgeReadyAt, null, 'the previous budget is untouched');
+});
+
+test('unlimited switches preserve quotas and remove their rings', () => {
+  const level = LEVELS.find((item) => item.difficulty === 3);
+  const unlimited = createHelperBudget(level, 1_000, {
+    undoUnlimited: true,
+    nudgeUnlimited: true,
+  });
+  assert.equal(unlimited.undoUnlimited, true);
+  assert.equal(unlimited.nudgeUnlimited, true);
+  assert.equal(spendHelper(unlimited, 'undo', 2_000), unlimited);
+  assert.equal(spendHelper(unlimited, 'nudge', 2_000), unlimited);
+  assert.equal(unlimited.undoLeft, 2);
+  assert.equal(unlimited.nudgeLeft, 1);
+  assert.equal(hasActiveHelperCooldown(unlimited), false);
+  assert.equal(helperCooldownFor(unlimited, 'undo', 2_000).active, false);
+  assert.equal(helperCooldownFor(unlimited, 'nudge', 2_000).active, false);
+
+  const limited = updateHelperOptions(
+    unlimited,
+    { undoUnlimited: false, nudgeUnlimited: false },
+    3_000,
+  );
+  assert.equal(limited.undoUnlimited, false);
+  assert.equal(limited.nudgeUnlimited, false);
+  assert.equal(limited.undoLeft, 2);
+  assert.equal(limited.nudgeLeft, 1);
+  assert.equal(limited.undoReadyAt, null);
+  assert.equal(limited.nudgeReadyAt, null);
+  assert.equal(hasActiveHelperCooldown(limited), false);
+});
+
+test('turning unlimited off while empty starts a fresh configured wait', () => {
+  const level = LEVELS.find((item) => item.difficulty === 3);
+  const spent = spendHelper(createHelperBudget(level, 1_000), 'nudge', 2_000);
+  assert.equal(spent.nudgeLeft, 0);
+  assert.equal(spent.nudgeReadyAt, 62_000);
+
+  const unlimited = updateHelperOptions(spent, { nudgeUnlimited: true }, 3_000);
+  assert.equal(unlimited.nudgeUnlimited, true);
+  assert.equal(unlimited.nudgeReadyAt, null);
+  assert.equal(hasActiveHelperCooldown(unlimited), false);
+
+  const limited = updateHelperOptions(
+    unlimited,
+    { nudgeUnlimited: false, nudgeRefreshMs: 30_000 },
+    4_000,
+  );
+  assert.equal(limited.nudgeUnlimited, false);
+  assert.equal(limited.nudgeRefreshMs, 30_000);
+  assert.equal(limited.nudgeReadyAt, 34_000);
+  assert.equal(hasActiveHelperCooldown(limited), true);
+  assert.equal(helperCooldownFor(limited, 'nudge', 4_000).fraction, 1);
+  assert.equal(advanceHelperCooldowns(limited, 34_000).nudgeLeft, 1);
 });

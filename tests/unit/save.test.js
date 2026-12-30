@@ -39,7 +39,15 @@ test('default save starts with no progress and gentle settings', () => {
     completed: [],
     lastLevelId: null,
     tutorialSeen: false,
-    settings: { sound: true, unlockAll: false, breakMinutes: 10 },
+    settings: {
+      sound: true,
+      unlockAll: false,
+      breakMinutes: 10,
+      unlimitedUndo: false,
+      undoRefreshSeconds: 60,
+      unlimitedNudge: false,
+      nudgeRefreshSeconds: 60,
+    },
   });
   assert.notEqual(defaultSave(), save);
   assert.notEqual(defaultSave().settings, save.settings);
@@ -51,7 +59,15 @@ test('normalizeSave rejects junk and clamps settings to safe values', () => {
       completed: [2, 2, 99, '1', 1],
       lastLevelId: 99,
       tutorialSeen: 'yes',
-      settings: { sound: 'no', unlockAll: 1, breakMinutes: 7 },
+      settings: {
+        sound: 'no',
+        unlockAll: 1,
+        breakMinutes: 7,
+        unlimitedUndo: 'yes',
+        undoRefreshSeconds: 7,
+        unlimitedNudge: 0,
+        nudgeRefreshSeconds: 45,
+      },
     },
     LEVELS,
   );
@@ -62,6 +78,10 @@ test('normalizeSave rejects junk and clamps settings to safe values', () => {
     sound: true,
     unlockAll: false,
     breakMinutes: 10,
+    unlimitedUndo: false,
+    undoRefreshSeconds: 60,
+    unlimitedNudge: false,
+    nudgeRefreshSeconds: 60,
   });
 
   const valid = normalizeSave(
@@ -70,7 +90,15 @@ test('normalizeSave rejects junk and clamps settings to safe values', () => {
       completed: [3, 1],
       lastLevelId: 3,
       tutorialSeen: true,
-      settings: { sound: false, unlockAll: true, breakMinutes: 20 },
+      settings: {
+        sound: false,
+        unlockAll: true,
+        breakMinutes: 20,
+        unlimitedUndo: true,
+        undoRefreshSeconds: 30,
+        unlimitedNudge: true,
+        nudgeRefreshSeconds: 10,
+      },
     },
     LEVELS,
   );
@@ -82,6 +110,10 @@ test('normalizeSave rejects junk and clamps settings to safe values', () => {
     sound: false,
     unlockAll: true,
     breakMinutes: 20,
+    unlimitedUndo: true,
+    undoRefreshSeconds: 30,
+    unlimitedNudge: true,
+    nudgeRefreshSeconds: 10,
   });
   assert.deepEqual(normalizeSave(null, LEVELS), defaultSave());
   assert.deepEqual(normalizeSave('not-a-save', LEVELS), defaultSave());
@@ -94,7 +126,15 @@ test('progress and settings survive a local save round trip', () => {
     completed: [1, 2, 4],
     lastLevelId: 4,
     tutorialSeen: true,
-    settings: { sound: false, unlockAll: true, breakMinutes: 5 },
+    settings: {
+      sound: false,
+      unlockAll: true,
+      breakMinutes: 5,
+      unlimitedUndo: true,
+      undoRefreshSeconds: 30,
+      unlimitedNudge: false,
+      nudgeRefreshSeconds: 10,
+    },
   };
   assert.equal(persistSave(save, storage), true);
   assert.deepEqual(loadSave(storage, LEVELS), save);
@@ -132,6 +172,10 @@ test('progress from a twenty-blend save carries into the forty-blend library', (
     sound: false,
     unlockAll: false,
     breakMinutes: 5,
+    unlimitedUndo: false,
+    undoRefreshSeconds: 60,
+    unlimitedNudge: false,
+    nudgeRefreshSeconds: 60,
   });
   assert.deepEqual(JSON.parse(storage.getItem(SAVE_KEY)), migrated);
 
@@ -181,13 +225,29 @@ test('progress helpers are immutable, unique, and validated', () => {
     sound: false,
     unlockAll: true,
     breakMinutes: 5,
+    unlimitedUndo: true,
+    undoRefreshSeconds: 10,
+    unlimitedNudge: true,
+    nudgeRefreshSeconds: 30,
   });
   assert.deepEqual(configured.settings, {
     sound: false,
     unlockAll: true,
     breakMinutes: 5,
+    unlimitedUndo: true,
+    undoRefreshSeconds: 10,
+    unlimitedNudge: true,
+    nudgeRefreshSeconds: 30,
   });
   assert.equal(updateSettings(fresh, { breakMinutes: 7 }).settings.breakMinutes, 10);
+  assert.equal(
+    updateSettings(fresh, { undoRefreshSeconds: 20 }).settings.undoRefreshSeconds,
+    60,
+  );
+  assert.equal(
+    updateSettings(fresh, { nudgeRefreshSeconds: 0 }).settings.nudgeRefreshSeconds,
+    60,
+  );
   assert.equal(fresh.settings.sound, true);
 });
 
@@ -224,7 +284,15 @@ test('resetProgress forgets progress but keeps settings and tutorial state', () 
     completed: [1, 2, 3],
     lastLevelId: 3,
     tutorialSeen: true,
-    settings: { sound: false, unlockAll: true, breakMinutes: 20 },
+    settings: {
+      sound: false,
+      unlockAll: true,
+      breakMinutes: 20,
+      unlimitedUndo: true,
+      undoRefreshSeconds: 30,
+      unlimitedNudge: true,
+      nudgeRefreshSeconds: 10,
+    },
   };
   const reset = resetProgress(save);
   assert.deepEqual(reset.completed, []);

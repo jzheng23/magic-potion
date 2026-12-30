@@ -2,7 +2,7 @@
 
 **A quiet forty-blend pouring puzzle by Jian Zheng.**
 
-Version **0.8.1** · Made with **DeepSeek**
+Version **0.8.2** · Made with **DeepSeek**
 
 [Play in your browser](https://jzheng23.github.io/magic-potion/) · [View source](https://github.com/jzheng23/magic-potion)
 
@@ -18,8 +18,9 @@ Fill a bottle with four drops of one color and watch it glow, chime, and fade aw
 - **More room to play:** the shelf and bottles now take center stage, while the title, pour counter, and rule hints are smaller and quieter.
 - **Clearer palette:** the final "Clear jewel" colors keep the muted feel while separating every virtue more clearly; the white motifs and names are unchanged.
 - **Help anytime:** a brief three-step rule card opens from the header, the footer, Pause, or `?`. It also appears on the first visit.
+- **Options:** Pause → Options (or the footer) opens switches for unlimited undo and unlimited nudge, both off by default. Each refresh selector offers 10, 30, or 60 seconds (60 by default) and is disabled while its unlimited switch is on.
 - **Settling sequence:** glow, four-note chime, airy fade, then a lit legend. Multi-bottle colors show multiple swatches under one shared label.
-- **Recharging help:** Undo is available in every blend, starting at Gentle 1, Easy 1, Thoughtful 2, Deep 3, Hushed 4, and Moonlit 5. Nudge remains unavailable in Gentle and Easy, then starts at Thoughtful 0, Deep 1, Hushed 1, and Moonlit 2. When a quota reaches 0, a 60-second ring drains around its icon (half full at 30 seconds); one use returns each minute, then recharging stops until the count is 0 again. Restart is always free and resets quotas and timers.
+- **Recharging help:** Undo and Nudge are available in every blend, starting at Gentle 1 undo + 1 nudge, Easy 1 + 1, Thoughtful 2 + 1, Deep 3 + 2, Hushed 4 + 2, and Moonlit 5 + 3. When a quota reaches 0, its icon shows a countdown ring for the selected refresh time; one use returns when the wait finishes, then recharging stops until the quota empties again. Restart is always free and resets quotas and timers.
 - **Gentle features:** blend picker, unlock-all, local save, sound toggle, pause/settings, and optional break reminders. A stuck shelf no longer interrupts with a pop-up.
 - **Plays everywhere:** mouse, touch, and keyboard; responsive from 320 px; reduced-motion support.
 
@@ -37,7 +38,7 @@ The game is plain HTML, CSS, and ES modules with no runtime dependencies, accoun
 ## Tests
 
 ```sh
-npm test                 # 41 unit tests
+npm test                 # 44 unit tests
 npm run test:browser     # seven Chrome/Edge checks; needs Node.js 22+
 ```
 

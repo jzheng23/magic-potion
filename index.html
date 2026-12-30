@@ -69,6 +69,12 @@
       <symbol id="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
         <path d="M9 6.5v11M15 6.5v11"/>
       </symbol>
+      <symbol id="icon-options" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M4 7h7M16 7h4M4 12h3M12 12h8M4 17h9M18 17h2"/>
+        <circle cx="13.5" cy="7" r="2.1"/>
+        <circle cx="9.5" cy="12" r="2.1"/>
+        <circle cx="15.5" cy="17" r="2.1"/>
+      </symbol>
       <symbol id="icon-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="9"/>
         <path d="M9.5 9.2a2.6 2.6 0 1 1 4.3 2c-.9.7-1.8 1.2-1.8 2.6"/>
@@ -202,9 +208,11 @@
       <footer class="site-footer">
         <button class="footer-link" id="footer-help-btn" type="button">How to play</button>
         <span aria-hidden="true">·</span>
+        <button class="footer-link" id="footer-options-btn" type="button">Options</button>
+        <span aria-hidden="true">·</span>
         <span>By Jian Zheng</span>
         <span aria-hidden="true">·</span>
-        <span>v0.8.1</span>
+        <span>v0.8.2</span>
         <span aria-hidden="true">·</span>
         <span>Made with DeepSeek</span>
       </footer>
@@ -235,7 +243,7 @@
         </ol>
 
         <p class="help-note">
-          No clock, lives, or scores. Restart is always free. Undo is always available; Nudge appears on harder blends.
+          No clock, lives, or scores. Restart is always free. Undo and Nudge are always available; Options can make either unlimited.
         </p>
 
         <div class="result-actions result-actions--single">
@@ -325,6 +333,10 @@
             </div>
 
             <div class="setting-links">
+              <button class="link-btn" id="pause-options-btn" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-options"/></svg>
+                Options
+              </button>
               <button class="link-btn" id="pause-help-btn" type="button">
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-help"/></svg>
                 How to play
@@ -334,6 +346,73 @@
               </button>
             </div>
           </section>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="dialog dialog--options" id="options-dialog" aria-labelledby="options-title" aria-describedby="options-intro">
+      <div class="dialog__inner dialog__inner--options">
+        <button class="dialog__close" id="options-close" type="button" aria-label="Close options">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg>
+        </button>
+        <p class="eyebrow">Your way</p>
+        <h2 id="options-title">Options</h2>
+        <p class="dialog__copy" id="options-intro">Choose how much help the shelf gives you.</p>
+
+        <div class="option-groups">
+          <section class="option-group" aria-labelledby="undo-options-title">
+            <h3 id="undo-options-title">Undo</h3>
+            <div class="setting">
+              <div class="setting__copy">
+                <span class="setting__title" id="setting-unlimited-undo-label">Unlimited undo</span>
+                <small>Undo as often as you like.</small>
+              </div>
+              <label class="switch">
+                <input id="setting-unlimited-undo" type="checkbox" role="switch" aria-labelledby="setting-unlimited-undo-label">
+                <span class="switch__track" aria-hidden="true"></span>
+              </label>
+            </div>
+            <div class="setting setting--select" id="undo-refresh-row">
+              <div class="setting__copy">
+                <label class="setting__title" for="setting-undo-refresh">Undo refresh</label>
+                <small>Time for one undo to return.</small>
+              </div>
+              <select id="setting-undo-refresh" class="select">
+                <option value="10">10 seconds</option>
+                <option value="30">30 seconds</option>
+                <option value="60">60 seconds</option>
+              </select>
+            </div>
+          </section>
+
+          <section class="option-group" aria-labelledby="nudge-options-title">
+            <h3 id="nudge-options-title">Nudge</h3>
+            <div class="setting">
+              <div class="setting__copy">
+                <span class="setting__title" id="setting-unlimited-nudge-label">Unlimited nudge</span>
+                <small>Ask for as many nudges as you like.</small>
+              </div>
+              <label class="switch">
+                <input id="setting-unlimited-nudge" type="checkbox" role="switch" aria-labelledby="setting-unlimited-nudge-label">
+                <span class="switch__track" aria-hidden="true"></span>
+              </label>
+            </div>
+            <div class="setting setting--select" id="nudge-refresh-row">
+              <div class="setting__copy">
+                <label class="setting__title" for="setting-nudge-refresh">Nudge refresh</label>
+                <small>Time for one nudge to return.</small>
+              </div>
+              <select id="setting-nudge-refresh" class="select">
+                <option value="10">10 seconds</option>
+                <option value="30">30 seconds</option>
+                <option value="60">60 seconds</option>
+              </select>
+            </div>
+          </section>
+        </div>
+
+        <div class="result-actions result-actions--single">
+          <button class="btn btn--primary" id="options-done" type="button">Done</button>
         </div>
       </div>
     </dialog>
