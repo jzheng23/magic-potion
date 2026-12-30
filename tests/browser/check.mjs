@@ -68,7 +68,7 @@ const FIRST_BLOOM_FOCUS_AFTER_SETTLE =
   [...FIRST_BLOOM_VISIBLE_AFTER_SETTLE].reverse().find(
     (index) => index < FIRST_COMPLETION.bottle,
   );
-const HELPER_LEVEL_INDEX = 8;
+const HELPER_LEVEL_INDEX = 16;
 const HELPER_LEVEL = LEVELS[HELPER_LEVEL_INDEX];
 const HELPER_SOLUTION = solveBottles(
   HELPER_LEVEL.bottles,
@@ -1230,7 +1230,7 @@ try {
     'document.querySelector("#level-title").textContent === "Morning Dew"',
     { label: 'next blend opens after a win' },
   );
-  assert.equal(await desktop.text('#level-eyebrow'), 'Blend 02 of 20 · Gentle');
+  assert.equal(await desktop.text('#level-eyebrow'), 'Blend 02 of 40 · Gentle');
   assert.equal(
     await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'),
     LEVELS[1].bottles.length,
@@ -1265,7 +1265,7 @@ try {
       first: { complete: cards[0].classList.contains('is-complete'), disabled: cards[0].disabled },
       second: { current: cards[1].classList.contains('is-current'), disabled: cards[1].disabled },
       thirdDisabled: cards[2].disabled,
-      lastDisabled: cards[19].disabled,
+      lastDisabled: cards[39].disabled,
       progress: document.querySelector('#levels-progress').textContent,
       note: document.querySelector('#levels-note').textContent,
       unlockChecked: document.querySelector('#levels-unlock').checked,
@@ -1274,7 +1274,7 @@ try {
       fits: dialog.getBoundingClientRect().height <= window.innerHeight,
     };
   })()`);
-  assert.equal(picker.count, 20);
+  assert.equal(picker.count, 40);
   assert.equal(picker.enabled, 2);
   assert.equal(picker.first.complete, true);
   assert.equal(picker.first.disabled, false);
@@ -1282,7 +1282,7 @@ try {
   assert.equal(picker.second.disabled, false);
   assert.equal(picker.thirdDisabled, true);
   assert.equal(picker.lastDisabled, true);
-  assert.equal(picker.progress, '1 of 20 blends settled.');
+  assert.equal(picker.progress, '1 of 40 blends settled.');
   assert.equal(picker.note, 'Finish a blend to open the next one.');
   assert.equal(picker.unlockChecked, false);
   assert.equal(picker.settingUnlockChecked, false);
@@ -1295,7 +1295,7 @@ try {
   await desktop.waitFor(
     `document.querySelector('#levels-unlock').checked &&
       document.querySelector('#setting-unlock').checked &&
-      document.querySelectorAll('.level-card:not(:disabled)').length === 20`,
+      document.querySelectorAll('.level-card:not(:disabled)').length === 40`,
     { label: 'picker unlock-all switch raises the gate' },
   );
   const pickerUnlocked = await desktop.evaluate(`(() => ({
@@ -1304,7 +1304,7 @@ try {
     active: document.activeElement?.id ?? null,
     live: document.querySelector('#live-status').textContent,
   }))()`);
-  assert.equal(pickerUnlocked.enabled, 20);
+  assert.equal(pickerUnlocked.enabled, 40);
   assert.equal(pickerUnlocked.note, 'Unlock all blends is on. Every path is open.');
   assert.equal(pickerUnlocked.active, 'levels-unlock', 'the switch should keep focus while the grid refreshes');
   assert.match(pickerUnlocked.live, /All blends are unlocked/);
@@ -1391,7 +1391,7 @@ try {
   });
   assert.equal(
     await desktop.evaluate('[...document.querySelectorAll(".level-card")].filter((card) => !card.disabled).length'),
-    20,
+    40,
     'unlock-all should open every blend',
   );
   assert.equal(
@@ -1403,15 +1403,15 @@ try {
     true,
     'the picker switch should reflect unlock-all enabled in Pause',
   );
-  await desktop.clickSelector('button[data-level-index="19"]');
+  await desktop.clickSelector('button[data-level-index="39"]');
   await desktop.waitFor(
     'document.querySelector("#level-title").textContent === "Moonlit Gathering"',
     { label: 'final blend opens' },
   );
-  assert.equal(await desktop.text('#level-eyebrow'), 'Blend 20 of 20 · Moonlit');
+  assert.equal(await desktop.text('#level-eyebrow'), 'Blend 40 of 40 · Moonlit');
   assert.equal(
     await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'),
-    LEVELS[19].bottles.length,
+    LEVELS[39].bottles.length,
   );
   assert.equal(await desktop.evaluate('document.querySelectorAll("#virtue-legend .legend__item").length'), 8);
   assert.equal(
@@ -1425,7 +1425,7 @@ try {
   })()`);
   assert.deepEqual(finalShape.rows, [5, 4], 'nine bottles should form two balanced rows');
   assert.equal(finalShape.horizontalOverflow, false);
-  assert.equal((await readSave(desktop)).lastLevelId, 20);
+  assert.equal((await readSave(desktop)).lastLevelId, 40);
   await desktop.screenshot('desktop-final-level.png', 250);
 
   // Keyboard shortcuts and keyboard bottle play.
@@ -1653,14 +1653,14 @@ try {
   await phone.waitFor('document.querySelector("#levels-dialog").open', {
     label: 'phone blend picker open',
   });
-  assert.equal(await phone.evaluate('document.querySelectorAll(".level-card:not(:disabled)").length'), 20);
+  assert.equal(await phone.evaluate('document.querySelectorAll(".level-card:not(:disabled)").length'), 40);
   assert.equal(
     await phone.evaluate('document.querySelector("#levels-unlock").checked'),
     true,
     'the phone picker switch should mirror unlock-all set in Pause',
   );
   await phone.screenshot('phone-levels.png', 250);
-  await phone.tapSelector('button[data-level-index="19"]');
+  await phone.tapSelector('button[data-level-index="39"]');
   await phone.waitFor(
     'document.querySelector("#level-title").textContent === "Moonlit Gathering"',
     { label: 'phone final blend opens' },
@@ -1672,7 +1672,7 @@ try {
     legendLit: document.querySelectorAll('#virtue-legend .legend__item.is-lit, #virtue-legend .legend__swatch.is-lit').length,
     horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
   }))()`);
-  assert.equal(phoneFinal.buttons, LEVELS[19].bottles.length);
+  assert.equal(phoneFinal.buttons, LEVELS[39].bottles.length);
   assert.equal(phoneFinal.legend, 8);
   assert.equal(phoneFinal.legendLit, 0);
   assert.deepEqual(phoneFinal.rows, [5, 4]);
@@ -1747,7 +1747,7 @@ try {
       unlockChecked: document.querySelector('#levels-unlock').checked,
     };
   })()`);
-  assert.equal(narrowPicker.cards, 20);
+  assert.equal(narrowPicker.cards, 40);
   assert.equal(narrowPicker.fitsWidth, true);
   assert.equal(narrowPicker.noHorizontalScroll, true);
   assert.equal(narrowPicker.columns, 2, '320px picker should use two readable columns');
@@ -1788,7 +1788,7 @@ try {
     label: '320 unlocked picker open',
   });
   assert.equal(await narrow.evaluate('document.querySelector("#levels-unlock").checked'), true);
-  await narrow.tapSelector('button[data-level-index="19"]');
+  await narrow.tapSelector('button[data-level-index="39"]');
   await narrow.waitFor(
     'document.querySelector("#level-title").textContent === "Moonlit Gathering"',
     { label: '320 final blend opens' },
@@ -1802,7 +1802,7 @@ try {
     actionsFit: [...document.querySelectorAll('.actions .btn')].every((button) => button.scrollWidth <= button.clientWidth + 1),
     horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
   }))()`);
-  assert.equal(narrowFinal.buttons, LEVELS[19].bottles.length);
+  assert.equal(narrowFinal.buttons, LEVELS[39].bottles.length);
   assert.equal(narrowFinal.litSwatches, 0, 'the final blend starts unlit at 320px too');
   assert.equal(narrowFinal.undoCount, '4');
   assert.equal(narrowFinal.nudgeCount, '2');
@@ -1879,7 +1879,7 @@ try {
   );
   await helperPage.clickSelector('#levels-unlock');
   await helperPage.waitFor(
-    'document.querySelectorAll(".level-card:not(:disabled)").length === 20',
+    'document.querySelectorAll(".level-card:not(:disabled)").length === 40',
     { label: 'all blends opened for the helper-level check' },
   );
   await helperPage.clickSelector(

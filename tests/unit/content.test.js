@@ -9,20 +9,38 @@ import { VIRTUES, VIRTUE_LIST } from '../../src/virtues.js';
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 const EXPECTED_VIRTUE_COUNTS = [
-  3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 8,
+  ...Array(8).fill(3),
+  ...Array(8).fill(4),
+  ...Array(8).fill(5),
+  ...Array(6).fill(6),
+  ...Array(8).fill(7),
+  ...Array(2).fill(8),
 ];
 const EXPECTED_LABELS = [
-  ...Array(4).fill('Gentle'),
-  ...Array(4).fill('Easy'),
-  ...Array(4).fill('Thoughtful'),
-  ...Array(4).fill('Deep'),
-  ...Array(3).fill('Hushed'),
-  'Moonlit',
+  ...Array(8).fill('Gentle'),
+  ...Array(8).fill('Easy'),
+  ...Array(8).fill('Thoughtful'),
+  ...Array(8).fill('Deep'),
+  ...Array(6).fill('Hushed'),
+  ...Array(2).fill('Moonlit'),
+];
+const EXPECTED_PARS = [
+  8, 9, 10, 11, 12, 12, 12, 12,
+  12, 12, 13, 13, 14, 14, 15, 15,
+  16, 16, 17, 17, 18, 18, 19, 19,
+  20, 20, 21, 21, 22, 22, 23, 23,
+  24, 24, 25, 25, 26, 26,
+  27, 27,
 ];
 
-test('the library contains twenty handcrafted blends with a clear curve', () => {
-  assert.equal(LEVEL_COUNT, 20);
-  assert.equal(LEVELS.length, 20);
+test('the library contains forty handcrafted blends across six doubled bands', () => {
+  assert.equal(LEVEL_COUNT, 40);
+  assert.equal(LEVELS.length, 40);
+  assert.deepEqual(
+    LEVELS.map((level) => level.par),
+    EXPECTED_PARS,
+    'the shortest-solution curve should never go backwards',
+  );
 
   const names = new Set();
   const allVirtues = new Set();
@@ -34,7 +52,7 @@ test('the library contains twenty handcrafted blends with a clear curve', () => 
     names.add(level.name);
     assert.ok(level.blurb.length > 0);
     assert.equal(level.capacity, 4);
-    assert.equal(level.par, index + 8, 'par should rise by one pour per blend');
+    assert.equal(level.par, EXPECTED_PARS[index]);
     assert.equal(level.difficultyLabel, EXPECTED_LABELS[index]);
     if (index > 0) {
       assert.ok(level.difficulty >= LEVELS[index - 1].difficulty);
@@ -75,7 +93,9 @@ test('the library contains twenty handcrafted blends with a clear curve', () => 
 
   assert.equal(allVirtues.size, VIRTUE_LIST.length);
   assert.equal(LEVELS[0].name, 'First Bloom');
-  assert.equal(LEVELS[19].name, 'Moonlit Gathering');
+  assert.equal(LEVELS[39].name, 'Moonlit Gathering');
+  assert.equal(LEVELS[0].par, 8);
+  assert.equal(LEVELS[39].par, 27);
 });
 
 test('the eight virtue colours and marks are fixed and unique', () => {
@@ -124,7 +144,7 @@ test('developer credits and version stay in sync across the app and README', asy
   const packageJson = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
 
   assert.equal(packageJson.author, 'Jian Zheng');
-  assert.equal(packageJson.version, '0.6.2');
+  assert.equal(packageJson.version, '0.7.0');
   assert.equal(packageJson.homepage, 'https://jzheng23.github.io/magic-potion/');
   assert.match(html, /<meta name="author" content="Jian Zheng">/);
   assert.match(html, /By Jian Zheng/);

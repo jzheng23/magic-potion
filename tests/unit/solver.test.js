@@ -4,7 +4,7 @@ import { LEVELS } from '../../src/levels.js';
 import { createGame, tapBottle, isSolvedBottles } from '../../src/engine.js';
 import { fallbackMove, findHint, solveBottles } from '../../src/solver.js';
 
-test('all twenty blends are solvable in their declared par', () => {
+test('all forty blends are solvable in their declared par', () => {
   for (const level of LEVELS) {
     const result = solveBottles(level.bottles, level.capacity, {
       maxStates: 200000,

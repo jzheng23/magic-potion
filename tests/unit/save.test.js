@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS } from '../../src/levels.js';
 import {
+  LEGACY_SAVE_KEY,
   SAVE_KEY,
   clearSave,
   defaultSave,
@@ -34,7 +35,7 @@ function memoryStorage(initial = {}) {
 test('default save starts with no progress and gentle settings', () => {
   const save = defaultSave();
   assert.deepEqual(save, {
-    version: 1,
+    version: 2,
     completed: [],
     lastLevelId: null,
     tutorialSeen: false,
@@ -73,7 +74,7 @@ test('normalizeSave rejects junk and clamps settings to safe values', () => {
     },
     LEVELS,
   );
-  assert.equal(valid.version, 1);
+  assert.equal(valid.version, 2);
   assert.deepEqual(valid.completed, [1, 3]);
   assert.equal(valid.lastLevelId, 3);
   assert.equal(valid.tutorialSeen, true);
@@ -89,7 +90,7 @@ test('normalizeSave rejects junk and clamps settings to safe values', () => {
 test('progress and settings survive a local save round trip', () => {
   const storage = memoryStorage();
   const save = {
-    version: 1,
+    version: 2,
     completed: [1, 2, 4],
     lastLevelId: 4,
     tutorialSeen: true,
@@ -104,8 +105,38 @@ test('progress and settings survive a local save round trip', () => {
   storage.setItem(SAVE_KEY, '{broken json');
   assert.deepEqual(loadSave(storage, LEVELS), defaultSave());
   assert.deepEqual(loadSave(memoryStorage(), LEVELS), defaultSave());
+  storage.setItem(LEGACY_SAVE_KEY, '{"version":1}');
   assert.equal(clearSave(storage), true);
   assert.equal(storage.getItem(SAVE_KEY), null);
+  assert.equal(storage.getItem(LEGACY_SAVE_KEY), null);
+});
+
+test('progress from a twenty-blend save carries into the forty-blend library', () => {
+  const oldSave = {
+    version: 1,
+    completed: [1, 5, 19, 20],
+    lastLevelId: 20,
+    tutorialSeen: true,
+    settings: { sound: false, unlockAll: false, breakMinutes: 5 },
+  };
+  const storage = memoryStorage({
+    [LEGACY_SAVE_KEY]: JSON.stringify(oldSave),
+  });
+
+  const migrated = loadSave(storage, LEVELS);
+  assert.equal(migrated.version, 2);
+  assert.deepEqual(migrated.completed, [1, 9, 37, 40]);
+  assert.equal(migrated.lastLevelId, 40);
+  assert.equal(migrated.tutorialSeen, true);
+  assert.deepEqual(migrated.settings, {
+    sound: false,
+    unlockAll: false,
+    breakMinutes: 5,
+  });
+  assert.deepEqual(JSON.parse(storage.getItem(SAVE_KEY)), migrated);
+
+  // Subsequent loads read the new key and must not remap the same IDs again.
+  assert.deepEqual(loadSave(storage, LEVELS), migrated);
 });
 
 test('storage failures fall back gracefully', () => {
@@ -184,12 +215,12 @@ test('blends unlock in order, unless all blends are unlocked', () => {
     assert.equal(isLevelAvailable(unlocked, index, LEVELS), true);
   }
   assert.equal(isLevelAvailable(unlocked, -1, LEVELS), false);
-  assert.equal(isLevelAvailable(unlocked, 20, LEVELS), false);
+  assert.equal(isLevelAvailable(unlocked, LEVELS.length, LEVELS), false);
 });
 
 test('resetProgress forgets progress but keeps settings and tutorial state', () => {
   const save = {
-    version: 1,
+    version: 2,
     completed: [1, 2, 3],
     lastLevelId: 3,
     tutorialSeen: true,

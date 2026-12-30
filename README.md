@@ -1,18 +1,20 @@
 # Magic Potion
 
-**A quiet twenty-blend pouring puzzle by Jian Zheng.**
+**A quiet forty-blend pouring puzzle by Jian Zheng.**
 
-Version **0.6.2** · Made with **DeepSeek**
+Version **0.7.0** · Made with **DeepSeek**
 
 [Play in your browser](https://jzheng23.github.io/magic-potion/) · [View source](https://github.com/jzheng23/magic-potion)
 
 ![Magic Potion desktop shelf](screenshots/desktop-start.png)
 
-Fill a bottle with four drops of one color and watch it glow, chime, and fade away, lighting its legend. Twenty handcrafted blends, eight fixed virtues, no level clock, and no scores. Your progress stays in your browser.
+Fill a bottle with four drops of one color and watch it glow, chime, and fade away, lighting its legend. Forty handcrafted blends, eight fixed virtues, no level clock, and no scores. Your progress stays in your browser.
 
 ## Highlights
 
-- **20 blends** with one empty bottle and shortest solutions from 8 to 27 pours.
+- **40 blends** across six doubled difficulty bands: Gentle 1–8, Easy 9–16, Thoughtful 17–24, Deep 25–32, Hushed 33–38, and Moonlit 39–40.
+- **A steady curve:** every blend has one empty bottle and shortest solutions from 8 to 27 pours. Par never decreases; blends within a band come in pairs sharing the same shortest length.
+- **Progress carried forward:** all 20 original blends stay in the library at their new positions, and an existing 20-blend local save is migrated to the matching blends in the 40-blend library.
 - **More room to play:** the shelf and bottles now take center stage, while the title, pour counter, and rule hints are smaller and quieter.
 - **Clearer palette:** the final "Clear jewel" colors keep the muted feel while separating every virtue more clearly; the white motifs and names are unchanged.
 - **Settling sequence:** glow, four-note chime, airy fade, then a lit legend. Multi-bottle colors show multiple swatches under one shared label.
@@ -34,7 +36,7 @@ The game is plain HTML, CSS, and ES modules with no runtime dependencies, accoun
 ## Tests
 
 ```sh
-npm test                 # 40 unit tests
+npm test                 # 41 unit tests
 npm run test:browser     # seven Chrome/Edge checks; needs Node.js 22+
 ```
 

@@ -4,9 +4,38 @@
  * Everything lives in this browser's localStorage. There is no account, sync,
  * analytics, or network code path in this module.
  */
-export const SAVE_KEY = 'magic-potion.save.v1';
-export const SAVE_VERSION = 1;
+export const SAVE_KEY = 'magic-potion.save.v2';
+export const LEGACY_SAVE_KEY = 'magic-potion.save.v1';
+export const SAVE_VERSION = 2;
 export const BREAK_OPTIONS = Object.freeze([0, 5, 10, 20]);
+
+/**
+ * The 20-blend save format numbered blends 1-20. In the 40-blend library the
+ * original blends sit at the following positions; the other positions are new
+ * puzzles. Used only to carry local progress forward from version 1.
+ */
+export const LEGACY_LEVEL_ID_MAP = Object.freeze({
+  1: 1,
+  2: 2,
+  3: 3,
+  4: 4,
+  5: 9,
+  6: 11,
+  7: 13,
+  8: 15,
+  9: 17,
+  10: 19,
+  11: 21,
+  12: 23,
+  13: 25,
+  14: 27,
+  15: 29,
+  16: 31,
+  17: 33,
+  18: 35,
+  19: 37,
+  20: 40,
+});
 
 export const DEFAULT_SETTINGS = Object.freeze({
   sound: true,
@@ -76,12 +105,40 @@ export function normalizeSave(raw, levels = []) {
   };
 }
 
+function migrateLegacySave(raw) {
+  if (!raw || typeof raw !== 'object') return raw;
+  const mapId = (id) => LEGACY_LEVEL_ID_MAP[id] ?? null;
+  return {
+    ...raw,
+    version: SAVE_VERSION,
+    completed: Array.isArray(raw.completed)
+      ? raw.completed.map(mapId).filter(Number.isInteger)
+      : [],
+    lastLevelId: mapId(raw.lastLevelId),
+  };
+}
+
 export function loadSave(storage = defaultStorage(), levels = []) {
   if (!storage) return defaultSave();
   try {
-    const text = storage.getItem(SAVE_KEY);
+    let text = storage.getItem(SAVE_KEY);
+    let fromLegacy = false;
+    if (text === null) {
+      text = storage.getItem(LEGACY_SAVE_KEY);
+      fromLegacy = text !== null;
+    }
     if (!text) return defaultSave();
-    return normalizeSave(JSON.parse(text), levels);
+    let raw = JSON.parse(text);
+    if (fromLegacy) raw = migrateLegacySave(raw);
+    const save = normalizeSave(raw, levels);
+    if (fromLegacy) {
+      try {
+        storage.setItem(SAVE_KEY, JSON.stringify(save));
+      } catch {
+        // Keep the migrated in-memory save; the old key remains untouched.
+      }
+    }
+    return save;
   } catch {
     return defaultSave();
   }
@@ -101,6 +158,7 @@ export function clearSave(storage = defaultStorage()) {
   if (!storage) return false;
   try {
     storage.removeItem(SAVE_KEY);
+    storage.removeItem(LEGACY_SAVE_KEY);
     return true;
   } catch {
     return false;
