@@ -817,17 +817,17 @@ try {
     nudgeRingActive: document.querySelector('#nudge-ring').classList.contains('is-active'),
     message: document.querySelector('#shelf-message').textContent,
   }))()`);
-  assert.equal(openingHelpers.undoDisabled, true, 'Gentle blends should disable undo');
+  assert.equal(openingHelpers.undoDisabled, true, 'undo waits for a pour');
   assert.equal(openingHelpers.nudgeDisabled, true, 'Gentle blends should disable nudge');
-  assert.match(openingHelpers.undoLabel, /unavailable in Gentle and Easy blends/);
+  assert.equal(openingHelpers.undoLabel, 'Undo, 1 use left');
   assert.match(openingHelpers.nudgeLabel, /unavailable in Gentle and Easy blends/);
-  assert.match(openingHelpers.undoTitle, /unavailable/);
+  assert.match(openingHelpers.undoTitle, /Undo the last pour/);
   assert.match(openingHelpers.nudgeTitle, /unavailable/);
-  assert.equal(openingHelpers.undoCountHidden, true);
+  assert.equal(openingHelpers.undoCountHidden, false);
   assert.equal(openingHelpers.nudgeCountHidden, true);
-  assert.equal(openingHelpers.undoRingActive, false, 'easy blends never show a recharge ring');
+  assert.equal(openingHelpers.undoRingActive, false, 'undo begins with its use in hand');
   assert.equal(openingHelpers.nudgeRingActive, false, 'easy blends never show a recharge ring');
-  assert.match(openingHelpers.message, /Undo and Nudge are unavailable in this blend/);
+  assert.equal(openingHelpers.message, 'Choose a bottle to lift. You have 1 undo.');
   assert.equal(await desktop.overflowsHorizontally(), false, 'desktop has no horizontal overflow');
 
   const firstLevelShape = await desktop.evaluate(`(() => {
@@ -985,8 +985,12 @@ try {
   await desktop.screenshot('desktop-pour.png', 40);
   assert.equal(
     await desktop.evaluate('document.querySelector("#undo-btn").disabled'),
-    true,
-    'a pour must not unlock undo on an easy blend',
+    false,
+    'a pour should unlock the Gentle undo',
+  );
+  assert.equal(
+    await desktop.evaluate('document.querySelector("#undo-btn").getAttribute("aria-label")'),
+    'Undo, 1 use left',
   );
 
   await desktop.waitFor(
@@ -1010,16 +1014,21 @@ try {
 
   await desktop.pressKey('u', 'KeyU', 85, { text: 'u' });
   await desktop.waitFor(
-    `document.querySelector('#shelf-message').textContent.includes('Undo is unavailable in Gentle and Easy blends.')`,
-    { label: 'easy blend explains that undo is unavailable' },
+    `document.querySelector('#move-count').textContent === '0' &&
+      document.querySelector('#undo-count').textContent === '0' &&
+      document.querySelector('#undo-ring').classList.contains('is-active') &&
+      document.querySelector('#shelf-message').textContent === 'Last pour undone. No undos left; one is recharging.'`,
+    { label: 'a Gentle blend can undo its first pour' },
   );
-  assert.equal(await desktop.text('#move-count'), '1', 'the disabled undo should not alter the pour count');
+  assert.equal(await desktop.text('#move-count'), '0', 'undo should rewind the pour');
   await desktop.clickSelector('#restart-btn');
   await desktop.waitFor(
-    'document.querySelector("#move-count").textContent === "0"',
-    { label: 'restart restores move count' },
+    `document.querySelector('#move-count').textContent === '0' &&
+      document.querySelector('#undo-count').textContent === '1' &&
+      document.querySelector('#shelf-message').textContent.startsWith('A fresh start.')`,
+    { label: 'restart restores the move count and Gentle undo' },
   );
-  assert.match(await desktop.text('#shelf-message'), /A fresh start/);
+  assert.match(await desktop.text('#shelf-message'), /You have 1 undo\./);
   assert.equal(await desktop.evaluate('document.querySelector("#undo-btn").disabled'), true);
   await desktop.pressKey('h', 'KeyH', 72, { text: 'h' });
   await desktop.waitFor(
@@ -1852,7 +1861,7 @@ try {
   }))()`);
   assert.equal(narrowFinal.buttons, LEVELS[39].bottles.length);
   assert.equal(narrowFinal.litSwatches, 0, 'the final blend starts unlit at 320px too');
-  assert.equal(narrowFinal.undoCount, '4');
+  assert.equal(narrowFinal.undoCount, '5');
   assert.equal(narrowFinal.nudgeCount, '2');
   assert.equal(narrowFinal.actionsFit, true, 'the count badges should fit inside the 320px action buttons');
   assert.deepEqual(narrowFinal.rows, [5, 4]);
@@ -1967,13 +1976,13 @@ try {
       message: document.querySelector('#shelf-message').textContent,
     };
   })()`);
-  assert.equal(helperOpening.undoCount, '1');
+  assert.equal(helperOpening.undoCount, '2');
   assert.equal(helperOpening.nudgeCount, '0');
   assert.equal(helperOpening.undoCountHidden, false);
   assert.equal(helperOpening.nudgeCountHidden, false);
   assert.equal(helperOpening.undoDisabled, true, 'undo waits for a pour to undo');
   assert.equal(helperOpening.nudgeDisabled, true, 'the nudge count starts empty');
-  assert.equal(helperOpening.undoLabel, 'Undo, 1 use left');
+  assert.equal(helperOpening.undoLabel, 'Undo, 2 uses left');
   assert.equal(
     helperOpening.nudgeLabel,
     'Nudge, recharging. One use returns in 60 seconds.',
@@ -1986,7 +1995,7 @@ try {
   assert.ok(helperOpening.ringCenterOffX < 0.75 && helperOpening.ringCenterOffY < 0.75, 'the ring should surround the nudge icon');
   assert.equal(
     helperOpening.message,
-    'Choose a bottle to lift. You have 1 undo. A nudge will be ready in one minute.',
+    'Choose a bottle to lift. You have 2 undos. A nudge will be ready in one minute.',
   );
 
   // Full at 60 seconds → half at 30 seconds → refilled at 0.
@@ -2026,7 +2035,7 @@ try {
     await helperPage.evaluate('document.querySelector("#nudge-ring").classList.contains("is-active")'),
     false,
   );
-  assert.equal(await helperPage.text('#undo-count'), '1', 'other quota is unchanged');
+  assert.equal(await helperPage.text('#undo-count'), '2', 'other quota is unchanged');
 
   // Spend the restored nudge; the ring restarts and the next minute repeats.
   await helperPage.clickSelector('#hint-btn');
@@ -2050,7 +2059,7 @@ try {
   assert.equal(nudgeSpent.nudgeCount, '0');
   assert.equal(nudgeSpent.nudgeDisabled, true);
   assert.equal(nudgeSpent.nudgeLabel, 'Nudge, recharging. One use returns in 60 seconds.');
-  assert.equal(nudgeSpent.undoCount, '1', 'a nudge should not consume undo');
+  assert.equal(nudgeSpent.undoCount, '2', 'a nudge should not consume undo');
   assert.equal(nudgeSpent.undoRingActive, false, 'undo is not empty, so it gets no ring');
   assert.ok(nudgeSpent.ringOffset < 0.5, 'the new countdown starts full again');
   assert.match(nudgeSpent.message, /A small nudge/);
@@ -2072,7 +2081,7 @@ try {
   );
   assert.equal(await helperPage.text('#live-status'), 'A nudge is ready again.');
 
-  // Undo begins at one, drops to zero, then recharges on the same clock.
+  // Undo begins at two; only the last use starts the recharge ring.
   await playSolutionMove(helperPage, HELPER_SOLUTION[0], 1, 'click');
   await waitForTurnToSettle(helperPage, HELPER_SOLUTION[1], 1, 'click');
   assert.equal(
@@ -2083,10 +2092,31 @@ try {
   await helperPage.clickSelector('#undo-btn');
   await helperPage.waitFor(
     `document.querySelector('#move-count').textContent === '0' &&
+      document.querySelector('#undo-count').textContent === '1' &&
+      !document.querySelector('#undo-ring').classList.contains('is-active') &&
+      document.querySelector('#undo-btn').getAttribute('aria-label') === 'Undo, 1 use left'`,
+    { label: 'the first undo leaves one use and no ring' },
+  );
+  assert.equal(
+    await helperPage.text('#shelf-message'),
+    'Last pour undone. 1 undo left.',
+  );
+  await helperPage.pressKey('u', 'KeyU', 85, { text: 'u' });
+  await helperPage.waitFor(
+    `document.querySelector('#shelf-message').textContent === 'There is nothing to undo yet.'`,
+    { timeout: 2000, label: 'undo with nothing to rewind explains itself' },
+  );
+  assert.equal(await helperPage.text('#undo-count'), '1');
+
+  await playSolutionMove(helperPage, HELPER_SOLUTION[0], 1, 'click');
+  await waitForTurnToSettle(helperPage, HELPER_SOLUTION[1], 1, 'click');
+  await helperPage.clickSelector('#undo-btn');
+  await helperPage.waitFor(
+    `document.querySelector('#move-count').textContent === '0' &&
       document.querySelector('#undo-count').textContent === '0' &&
       document.querySelector('#undo-ring').classList.contains('is-active') &&
       document.querySelector('#undo-btn').classList.contains('is-recharging')`,
-    { label: 'undo spends its only use and starts a ring' },
+    { label: 'undo spends its last use and starts a ring' },
   );
   const undoSpent = await helperPage.evaluate(`(() => ({
     undoCount: document.querySelector('#undo-count').textContent,
@@ -2154,7 +2184,7 @@ try {
   await helperPage.clickSelector('#restart-btn');
   await helperPage.waitFor(
     `document.querySelector('#move-count').textContent === '0' &&
-      document.querySelector('#undo-count').textContent === '1' &&
+      document.querySelector('#undo-count').textContent === '2' &&
       document.querySelector('#nudge-count').textContent === '0' &&
       document.querySelector('#nudge-ring').classList.contains('is-active') &&
       !document.querySelector('#undo-ring').classList.contains('is-active')`,
@@ -2169,11 +2199,11 @@ try {
   }))()`);
   assert.equal(helperReset.undoDisabled, true, 'reset undo waits for a pour');
   assert.equal(helperReset.nudgeDisabled, true, 'reset nudge starts empty and recharging');
-  assert.equal(helperReset.undoLabel, 'Undo, 1 use left');
+  assert.equal(helperReset.undoLabel, 'Undo, 2 uses left');
   assert.equal(helperReset.nudgeLabel, 'Nudge, recharging. One use returns in 60 seconds.');
   assert.equal(
     helperReset.message,
-    'A fresh start. The bottles are just as they began. You have 1 undo. A nudge will be ready in one minute.',
+    'A fresh start. The bottles are just as they began. You have 2 undos. A nudge will be ready in one minute.',
   );
 
   assertLocalRequests(helperPage, staticServer.url, 'helper page');

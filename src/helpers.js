@@ -1,27 +1,32 @@
 /**
  * Gentle help budgets and their one-minute recharge.
  *
- * Undo and Nudge are unavailable in the Gentle and Easy tiers. From Thoughtful
- * onward they begin with a small quota. Once a quota reaches zero, its icon
- * shows a 60-second countdown ring; after a full minute exactly one use is
- * restored, and recharging stops immediately because the count is no longer
- * zero. Using that restored charge starts a fresh minute. This repeats without
- * any lifetime limit.
+ * Undo is available in every tier. Nudge is unavailable in Gentle and Easy;
+ * from Thoughtful onward it begins with a small quota. Once an available quota
+ * reaches zero, its icon shows a 60-second countdown ring; after a full minute
+ * exactly one use is restored, and recharging stops immediately because the
+ * count is no longer zero. Using that restored charge starts a fresh minute.
+ * This repeats without any lifetime limit.
  *
  * Restart is always free and resets the current blend's quotas and timers.
  */
 export const HELPER_RECHARGE_MS = 60_000;
 
 export const HELPER_LIMITS_BY_DIFFICULTY = Object.freeze({
-  1: Object.freeze({ undo: 0, nudge: 0, recharge: false }),
-  2: Object.freeze({ undo: 0, nudge: 0, recharge: false }),
-  3: Object.freeze({ undo: 1, nudge: 0, recharge: true }),
-  4: Object.freeze({ undo: 2, nudge: 1, recharge: true }),
-  5: Object.freeze({ undo: 3, nudge: 1, recharge: true }),
-  6: Object.freeze({ undo: 4, nudge: 2, recharge: true }),
+  1: Object.freeze({ undo: 1, nudge: 0, undoAvailable: true, nudgeAvailable: false }),
+  2: Object.freeze({ undo: 1, nudge: 0, undoAvailable: true, nudgeAvailable: false }),
+  3: Object.freeze({ undo: 2, nudge: 0, undoAvailable: true, nudgeAvailable: true }),
+  4: Object.freeze({ undo: 3, nudge: 1, undoAvailable: true, nudgeAvailable: true }),
+  5: Object.freeze({ undo: 4, nudge: 1, undoAvailable: true, nudgeAvailable: true }),
+  6: Object.freeze({ undo: 5, nudge: 2, undoAvailable: true, nudgeAvailable: true }),
 });
 
-const NO_HELP = Object.freeze({ undo: 0, nudge: 0, recharge: false });
+const NO_HELP = Object.freeze({
+  undo: 0,
+  nudge: 0,
+  undoAvailable: false,
+  nudgeAvailable: false,
+});
 
 function helperKey(kind) {
   return kind === 'undo' ? 'undoLeft' : 'nudgeLeft';
@@ -29,6 +34,13 @@ function helperKey(kind) {
 
 function readyKey(kind) {
   return kind === 'undo' ? 'undoReadyAt' : 'nudgeReadyAt';
+}
+
+function helperAvailable(budget, kind) {
+  if (!budget) return false;
+  return kind === 'undo'
+    ? Boolean(budget.undoAvailable)
+    : Boolean(budget.nudgeAvailable);
 }
 
 export function helperLimitsForLevel(level) {
@@ -39,7 +51,8 @@ export function helperLimitsForLevel(level) {
   return {
     undo: limits.undo,
     nudge: limits.nudge,
-    recharge: limits.recharge,
+    undoAvailable: limits.undoAvailable,
+    nudgeAvailable: limits.nudgeAvailable,
   };
 }
 
@@ -50,18 +63,17 @@ export function createHelperBudget(level, now = Date.now()) {
     nudgeLeft: limits.nudge,
     undoLimit: limits.undo,
     nudgeLimit: limits.nudge,
-    recharge: limits.recharge,
+    undoAvailable: limits.undoAvailable,
+    nudgeAvailable: limits.nudgeAvailable,
     undoReadyAt: null,
     nudgeReadyAt: null,
   };
 
-  if (!budget.recharge) return budget;
-
   // Thoughtful begins with zero nudges, so that countdown starts immediately.
-  if (budget.undoLeft === 0) {
+  if (budget.undoAvailable && budget.undoLeft === 0) {
     budget.undoReadyAt = now + HELPER_RECHARGE_MS;
   }
-  if (budget.nudgeLeft === 0) {
+  if (budget.nudgeAvailable && budget.nudgeLeft === 0) {
     budget.nudgeReadyAt = now + HELPER_RECHARGE_MS;
   }
   return budget;
@@ -69,15 +81,16 @@ export function createHelperBudget(level, now = Date.now()) {
 
 /**
  * Spend one use without mutating the previous budget. Spending the last use
- * starts a recharge only for tiers where help is available at all.
+ * starts a recharge for helpers that are available.
  */
 export function spendHelper(budget, kind, now = Date.now()) {
   if (!budget || (kind !== 'undo' && kind !== 'nudge')) return budget;
+  if (!helperAvailable(budget, kind)) return budget;
   const key = helperKey(kind);
   if (!Number.isInteger(budget[key]) || budget[key] <= 0) return budget;
 
   const next = { ...budget, [key]: budget[key] - 1 };
-  if (budget.recharge && next[key] === 0) {
+  if (next[key] === 0) {
     next[readyKey(kind)] = now + HELPER_RECHARGE_MS;
   }
   return next;
@@ -92,7 +105,7 @@ export function helperCooldownFor(budget, kind, now = Date.now()) {
   if (
     !budget ||
     (kind !== 'undo' && kind !== 'nudge') ||
-    !budget.recharge
+    !helperAvailable(budget, kind)
   ) {
     return { active: false, remainingMs: 0, fraction: 0 };
   }
@@ -112,10 +125,14 @@ export function helperCooldownFor(budget, kind, now = Date.now()) {
 }
 
 export function hasActiveHelperCooldown(budget) {
-  if (!budget?.recharge) return false;
+  if (!budget) return false;
   return (
-    (budget.undoLeft === 0 && Number.isFinite(budget.undoReadyAt)) ||
-    (budget.nudgeLeft === 0 && Number.isFinite(budget.nudgeReadyAt))
+    (budget.undoAvailable &&
+      budget.undoLeft === 0 &&
+      Number.isFinite(budget.undoReadyAt)) ||
+    (budget.nudgeAvailable &&
+      budget.nudgeLeft === 0 &&
+      Number.isFinite(budget.nudgeReadyAt))
   );
 }
 
@@ -124,10 +141,11 @@ export function hasActiveHelperCooldown(budget) {
  * A restored quota is no longer zero, so it never climbs above one by itself.
  */
 export function advanceHelperCooldowns(budget, now = Date.now()) {
-  if (!budget?.recharge) return budget;
+  if (!budget) return budget;
   let next = budget;
 
   for (const kind of ['undo', 'nudge']) {
+    if (!helperAvailable(next, kind)) continue;
     const leftKey = helperKey(kind);
     const readyAtKey = readyKey(kind);
     const readyAt = next[readyAtKey];

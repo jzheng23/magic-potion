@@ -320,11 +320,16 @@ function render(focusIndex) {
 }
 
 function helperSummary(helpers) {
-  if (!helpers.recharge) {
-    return 'Undo and Nudge are unavailable in this blend.';
+  if (!helpers.undoAvailable) {
+    return helpers.nudgeAvailable
+      ? `You have ${helpers.nudgeLimit} ${helpers.nudgeLimit === 1 ? 'nudge' : 'nudges'} for this blend.`
+      : 'Undo and Nudge are unavailable in this blend.';
   }
   const undoWord = helpers.undoLimit === 1 ? 'undo' : 'undos';
   const undoPhrase = `${helpers.undoLimit} ${undoWord}`;
+  if (!helpers.nudgeAvailable) {
+    return `You have ${undoPhrase}.`;
+  }
   if (helpers.nudgeLimit === 0) {
     return `You have ${undoPhrase}. A nudge will be ready in one minute.`;
   }
@@ -338,8 +343,8 @@ function helperUsesMessage(kind, left) {
 }
 
 function undoUnavailableMessage() {
-  if (!app.helpers.recharge) {
-    return 'Undo is unavailable in Gentle and Easy blends.';
+  if (!app.helpers.undoAvailable) {
+    return 'Undo is unavailable in this blend.';
   }
   if (app.helpers.undoLeft === 0) {
     const cooldown = helperCooldownFor(app.helpers, 'undo');
@@ -356,7 +361,7 @@ function undoUnavailableMessage() {
 }
 
 function nudgeUnavailableMessage() {
-  if (!app.helpers.recharge) {
+  if (!app.helpers.nudgeAvailable) {
     return 'Nudge is unavailable in Gentle and Easy blends.';
   }
   if (app.helpers.nudgeLeft === 0) {
@@ -378,20 +383,21 @@ function setHelperControlText(button, title, label) {
 }
 
 function syncHelperControls(now = Date.now()) {
-  const { undoLeft, nudgeLeft, recharge } = app.helpers;
-  const helperOff = !recharge;
+  const { undoLeft, nudgeLeft, undoAvailable, nudgeAvailable } = app.helpers;
+  const undoOff = !undoAvailable;
+  const nudgeOff = !nudgeAvailable;
   const undoCooldown = helperCooldownFor(app.helpers, 'undo', now);
   const nudgeCooldown = helperCooldownFor(app.helpers, 'nudge', now);
 
-  elements.undoCount.hidden = helperOff;
-  elements.nudgeCount.hidden = helperOff;
-  elements.undoCount.textContent = helperOff ? '' : String(undoLeft);
-  elements.nudgeCount.textContent = helperOff ? '' : String(nudgeLeft);
+  elements.undoCount.hidden = undoOff;
+  elements.nudgeCount.hidden = nudgeOff;
+  elements.undoCount.textContent = undoOff ? '' : String(undoLeft);
+  elements.nudgeCount.textContent = nudgeOff ? '' : String(nudgeLeft);
 
   elements.undoBtn.disabled =
-    helperOff || undoLeft === 0 || app.game.history.length === 0;
+    undoOff || undoLeft === 0 || app.game.history.length === 0;
   elements.hintBtn.disabled =
-    helperOff ||
+    nudgeOff ||
     nudgeLeft === 0 ||
     app.game.status !== 'playing' ||
     app.completion !== null;
@@ -404,11 +410,11 @@ function syncHelperControls(now = Date.now()) {
     );
   }
 
-  if (helperOff) {
+  if (undoOff) {
     setHelperControlText(
       elements.undoBtn,
-      'Undo is unavailable in Gentle and Easy blends',
-      'Undo, unavailable in Gentle and Easy blends',
+      'Undo is unavailable in this blend',
+      'Undo, unavailable in this blend',
     );
   } else if (undoLeft === 0) {
     const seconds = Math.max(1, Math.ceil(undoCooldown.remainingMs / 1000));
@@ -437,7 +443,7 @@ function syncHelperControls(now = Date.now()) {
     );
   }
 
-  if (helperOff) {
+  if (nudgeOff) {
     setHelperControlText(
       elements.hintBtn,
       'Nudge is unavailable in Gentle and Easy blends',
