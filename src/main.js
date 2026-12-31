@@ -1433,6 +1433,24 @@ function requestHint() {
     announce(unavailable);
     return;
   }
+
+  // Check if there's a valid hint before consuming the nudge.
+  const hint = findHint(app.game);
+  if (hint.kind === 'unsolvable') {
+    setMessage(
+      app.helpers.undoUnlimited || app.helpers.undoLeft > 0
+        ? 'This shelf cannot be settled from here. Undo a pour or start again.'
+        : 'This shelf cannot be settled from here. Restart to begin again.',
+    );
+    announce(
+      app.helpers.undoUnlimited || app.helpers.undoLeft > 0
+        ? 'This shelf cannot be settled. Undo or restart.'
+        : 'This shelf cannot be settled. Restart to begin again.',
+    );
+    return;
+  }
+
+  // Only spend the nudge if there's a valid hint.
   app.helpers = spendHelper(app.helpers, 'nudge');
   ensureHelperTicker();
   clearPourEffects();
@@ -1441,7 +1459,6 @@ function requestHint() {
     app.game = { ...app.game, selected: null };
   }
 
-  const hint = findHint(app.game);
   if (hint.kind === 'move' && hint.move) {
     app.hint = { from: hint.move.from, to: hint.move.to };
     render();
@@ -1454,16 +1471,6 @@ function requestHint() {
         hint.move.from,
       ).toLowerCase()} into ${bottleName(hint.move.to).toLowerCase()}. The choice is still yours.${rechargeNote}`,
     );
-    return;
-  }
-
-  if (hint.kind === 'unsolvable') {
-    render();
-    const message =
-      app.helpers.undoUnlimited || app.helpers.undoLeft > 0
-        ? 'This shelf cannot be settled from here. Undo a pour or start again.'
-        : 'This shelf cannot be settled from here. Restart to begin again.';
-    setMessage(message);
     return;
   }
 
