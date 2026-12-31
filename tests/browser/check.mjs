@@ -854,6 +854,7 @@ try {
       legendMarks: document.querySelectorAll('#virtue-legend .motif').length,
       rows: document.querySelectorAll('.shelf-row').length,
       titleSize: parseFloat(getComputedStyle(document.querySelector('#level-title')).fontSize),
+      levelInfoSize: parseFloat(getComputedStyle(document.querySelector('#level-eyebrow')).fontSize),
       scoreSize: parseFloat(getComputedStyle(document.querySelector('.move-count')).fontSize),
       ruleSize: parseFloat(getComputedStyle(document.querySelector('.rule-line')).fontSize),
     };
@@ -863,6 +864,7 @@ try {
   assert.ok(firstLevelShape.bottleWidth >= 125, 'desktop bottles should be larger');
   assert.ok(firstLevelShape.bottleHeight >= 270, 'desktop bottle art should be taller');
   assert.ok(firstLevelShape.titleSize <= 50, 'the level title should stay compact');
+  assert.ok(firstLevelShape.levelInfoSize >= 13, 'the blend and difficulty label should be readable');
   assert.ok(firstLevelShape.scoreSize <= 12, 'the pour counter should be quiet');
   assert.ok(firstLevelShape.ruleSize <= 12, 'the rule hint should be smaller');
   assert.equal(firstLevelShape.layers, 12);
