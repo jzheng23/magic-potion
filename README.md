@@ -2,7 +2,7 @@
 
 **A quiet forty-blend pouring puzzle by Jian Zheng.**
 
-Version **0.8.5** · Made with **DeepSeek**
+Version **0.8.6** · Made with **DeepSeek**
 
 [Play in your browser](https://jzheng23.github.io/magic-potion/) · [View source](https://github.com/jzheng23/magic-potion)
 
