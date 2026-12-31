@@ -2,7 +2,7 @@
 
 **A quiet forty-blend pouring puzzle by Jian Zheng.**
 
-Version **0.8.3** · Made with **DeepSeek**
+Version **0.8.4** · Made with **DeepSeek**
 
 [Play in your browser](https://jzheng23.github.io/magic-potion/) · [View source](https://github.com/jzheng23/magic-potion)
 
@@ -15,7 +15,7 @@ Fill a bottle with four drops of one color and watch it glow, chime, and fade aw
 - **40 blends** across six doubled difficulty bands: Gentle 1–8, Easy 9–16, Thoughtful 17–24, Deep 25–32, Hushed 33–38, and Moonlit 39–40.
 - **A steady curve:** every blend has one empty bottle and shortest solutions from 8 to 27 pours. Par never decreases; blends within a band come in pairs sharing the same shortest length.
 - **Progress carried forward:** all 20 original blends stay in the library at their new positions, and an existing 20-blend local save is migrated to the matching blends in the 40-blend library.
-- **Focused play screen:** the shelf is the page. Level titles, descriptions, rule prose, status text, and the quiet note are removed from view.
+- **Focused play screen:** the blend number and numeric difficulty (1/6 through 6/6) stay at the top. Level titles, descriptions, rule prose, status text, and the quiet note are removed from view.
 - **Clearer palette:** the final "Clear jewel" colors keep the muted feel while separating every virtue more clearly; the white motifs and names are unchanged.
 - **Settings:** the gear in the top-right corner opens timer controls for unlimited undo and unlimited nudge (both off by default), plus sound, break reminder, unlock-all, and clear progress. Each refresh selector offers 10, 30, or 60 seconds (60 by default) and is disabled while its unlimited switch is on.
 - **Settling sequence:** glow, four-note chime, airy fade, then a lit legend. Multi-bottle colors show multiple swatches under one shared label.

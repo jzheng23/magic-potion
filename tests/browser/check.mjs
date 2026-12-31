@@ -774,16 +774,24 @@ try {
     true,
     'a settings gear should sit in the header',
   );
-  assert.equal(
-    await desktop.evaluate(
-      `document.querySelector('.intro').classList.contains('sr-only') &&
-        document.querySelector('.rule-line').classList.contains('sr-only') &&
-        document.querySelector('#shelf-message').classList.contains('sr-only') &&
-        document.querySelector('.quiet-note') === null`,
-    ),
-    true,
-    'play text should be removed from the visible screen',
-  );
+  const playHeader = await desktop.evaluate(`(() => ({
+    introVisible: !document.querySelector('.intro').classList.contains('sr-only'),
+    eyebrow: document.querySelector('#level-eyebrow').textContent,
+    eyebrowWidth: document.querySelector('#level-eyebrow').getBoundingClientRect().width,
+    titleHidden: document.querySelector('#level-title').classList.contains('sr-only'),
+    blurbHidden: document.querySelector('#level-blurb').classList.contains('sr-only'),
+    ruleHidden: document.querySelector('.rule-line').classList.contains('sr-only'),
+    messageHidden: document.querySelector('#shelf-message').classList.contains('sr-only'),
+    quietGone: document.querySelector('.quiet-note') === null,
+  }))()`);
+  assert.equal(playHeader.introVisible, true, 'the level info should be visible');
+  assert.equal(playHeader.eyebrow, 'Blend 1 · Difficulty 1/6');
+  assert.ok(playHeader.eyebrowWidth > 50, 'the blend number and difficulty should be readable');
+  assert.equal(playHeader.titleHidden, true, 'the level title should stay hidden');
+  assert.equal(playHeader.blurbHidden, true, 'the level description should stay hidden');
+  assert.equal(playHeader.ruleHidden, true, 'the rule prose should stay hidden');
+  assert.equal(playHeader.messageHidden, true, 'the status prose should stay hidden');
+  assert.equal(playHeader.quietGone, true, 'the quiet note should stay removed');
 
   assert.equal(await desktop.text('#level-title'), 'First Bloom');
   assert.equal(
@@ -1257,7 +1265,7 @@ try {
     'document.querySelector("#level-title").textContent === "Morning Dew"',
     { label: 'next blend opens after a win' },
   );
-  assert.equal(await desktop.text('#level-eyebrow'), 'Blend 02 of 40 · Gentle');
+  assert.equal(await desktop.text('#level-eyebrow'), 'Blend 2 · Difficulty 1/6');
   assert.equal(
     await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'),
     LEVELS[1].bottles.length,
@@ -1538,7 +1546,7 @@ try {
     'document.querySelector("#level-title").textContent === "Moonlit Gathering"',
     { label: 'final blend opens' },
   );
-  assert.equal(await desktop.text('#level-eyebrow'), 'Blend 40 of 40 · Moonlit');
+  assert.equal(await desktop.text('#level-eyebrow'), 'Blend 40 · Difficulty 6/6');
   assert.equal(
     await desktop.evaluate('document.querySelectorAll("button[data-bottle]").length'),
     LEVELS[39].bottles.length,

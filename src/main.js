@@ -36,6 +36,7 @@ import { BreakReminder } from './reminder.js';
 
 const sound = new SoundKit();
 const reminder = new BreakReminder({ onDue: () => showBreakNote() });
+const MAX_DIFFICULTY = Math.max(...LEVELS.map((level) => level.difficulty));
 
 const BOTTLE_MOUTH_RATIO = 12 / 204;
 const POUR_MOVE_MS = 220;
@@ -234,7 +235,7 @@ function showToast(text) {
 /* ---------- Intro and legend ---------- */
 
 function renderIntro() {
-  elements.eyebrow.textContent = `Blend ${padTwo(app.level.id)} of ${LEVELS.length} · ${app.level.difficultyLabel}`;
+  elements.eyebrow.textContent = `Blend ${app.level.id} · Difficulty ${app.level.difficulty}/${MAX_DIFFICULTY}`;
   elements.title.textContent = app.level.name;
   elements.blurb.textContent = app.level.blurb;
   document.title = `${app.level.name} · Magic Potion`;
@@ -842,7 +843,7 @@ function openResult(status) {
 
   elements.resultArt.innerHTML = resultArtSvg(won ? 'won' : 'stuck', app.level);
   elements.resultEyebrow.textContent = won
-    ? `Blend ${padTwo(app.level.id)} complete`
+    ? `Blend ${app.level.id} complete`
     : 'The shelf has gone quiet';
   elements.resultTitle.textContent = won
     ? isLastLevel
