@@ -69,16 +69,9 @@
       <symbol id="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
         <path d="M9 6.5v11M15 6.5v11"/>
       </symbol>
-      <symbol id="icon-options" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-        <path d="M4 7h7M16 7h4M4 12h3M12 12h8M4 17h9M18 17h2"/>
-        <circle cx="13.5" cy="7" r="2.1"/>
-        <circle cx="9.5" cy="12" r="2.1"/>
-        <circle cx="15.5" cy="17" r="2.1"/>
-      </symbol>
-      <symbol id="icon-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="9"/>
-        <path d="M9.5 9.2a2.6 2.6 0 1 1 4.3 2c-.9.7-1.8 1.2-1.8 2.6"/>
-        <circle cx="12" cy="17.2" r=".8" fill="currentColor" stroke="none"/>
+      <symbol id="icon-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2.8l1.5 1.8 2.3-.4.7 2.2 2.2.7-.4 2.3 1.8 1.5-1.8 1.5.4 2.3-2.2.7-.7 2.2-2.3-.4L12 21.2l-1.5-1.8-2.3.4-.7-2.2-2.2-.7.4-2.3-1.8-1.5 1.8-1.5-.4-2.3 2.2-.7.7-2.2 2.3.4Z"/>
+        <circle cx="12" cy="12" r="3"/>
       </symbol>
       <symbol id="icon-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M5 12h14M13 6l6 6-6 6"/>
@@ -127,19 +120,19 @@
             <svg class="sound-icon sound-icon--off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-sound-off"/></svg>
             <span class="top-btn__label">Sound</span>
           </button>
-          <button class="top-btn" id="help-btn" type="button" aria-label="How to play" title="How to play (?)">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-help"/></svg>
-            <span class="top-btn__label">Help</span>
-          </button>
-          <button class="top-btn" id="pause-btn" type="button" aria-label="Pause and settings" title="Pause &amp; settings (P)">
+          <button class="top-btn" id="pause-btn" type="button" aria-label="Pause" title="Pause (P)">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-pause"/></svg>
             <span class="top-btn__label">Pause</span>
+          </button>
+          <button class="top-btn" id="settings-btn" type="button" aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-gear"/></svg>
+            <span class="top-btn__label">Settings</span>
           </button>
         </nav>
       </header>
 
       <main id="play" class="stillroom" tabindex="-1">
-        <section class="intro" aria-labelledby="level-title">
+        <section class="intro sr-only" aria-labelledby="level-title">
           <p class="eyebrow" id="level-eyebrow">Blend 01 of 40 · Gentle</p>
           <h1 id="level-title" tabindex="-1">First Bloom</h1>
           <p class="blurb" id="level-blurb">Three virtues, two empty vessels, and all the time you need.</p>
@@ -156,7 +149,7 @@
             </p>
           </div>
 
-          <p class="rule-line">
+          <p class="rule-line sr-only">
             <svg class="rule-spark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <use href="#icon-spark"/>
             </svg>
@@ -170,7 +163,7 @@
             aria-label="Potion bottles. Choose a bottle, then choose where to pour."
           ></div>
 
-          <p class="shelf-message" id="shelf-message" role="status" aria-live="polite" aria-atomic="true">
+          <p class="shelf-message sr-only" id="shelf-message" role="status" aria-live="polite" aria-atomic="true">
             Choose a bottle to lift.
           </p>
 
@@ -202,55 +195,16 @@
           </div>
         </section>
 
-        <p class="quiet-note">No level clock, lives, or scores. Your garden saves only on this device.</p>
       </main>
 
       <footer class="site-footer">
-        <button class="footer-link" id="footer-help-btn" type="button">How to play</button>
-        <span aria-hidden="true">·</span>
-        <button class="footer-link" id="footer-options-btn" type="button">Options</button>
-        <span aria-hidden="true">·</span>
         <span>By Jian Zheng</span>
         <span aria-hidden="true">·</span>
-        <span>v0.8.2</span>
+        <span>v0.8.3</span>
         <span aria-hidden="true">·</span>
         <span>Made with DeepSeek</span>
       </footer>
     </div>
-
-    <dialog class="dialog dialog--help" id="help-dialog" aria-labelledby="help-title" aria-describedby="help-intro">
-      <div class="dialog__inner">
-        <button class="dialog__close" id="help-close" type="button" aria-label="Close help">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg>
-        </button>
-        <p class="eyebrow">Help</p>
-        <h2 id="help-title">How to play</h2>
-        <p class="dialog__copy" id="help-intro">Tap two bottles to pour.</p>
-
-        <ol class="help-rules">
-          <li class="help-rule">
-            <span class="help-rule__number" aria-hidden="true">1</span>
-            <span>Tap a bottle to lift its top drop.</span>
-          </li>
-          <li class="help-rule">
-            <span class="help-rule__number" aria-hidden="true">2</span>
-            <span>Tap another: empty, or the same color and mark.</span>
-          </li>
-          <li class="help-rule">
-            <span class="help-rule__number" aria-hidden="true">3</span>
-            <span>Four matching drops settle the bottle and light its legend.</span>
-          </li>
-        </ol>
-
-        <p class="help-note">
-          No clock, lives, or scores. Restart is always free. Undo and Nudge are always available; Options can make either unlimited.
-        </p>
-
-        <div class="result-actions result-actions--single">
-          <button class="btn btn--primary" id="help-primary" type="button" autofocus>Begin blending</button>
-        </div>
-      </div>
-    </dialog>
 
     <dialog class="dialog dialog--wide" id="levels-dialog" aria-labelledby="levels-title">
       <div class="dialog__inner dialog__inner--levels">
@@ -278,86 +232,31 @@
 
     <dialog class="dialog dialog--pause" id="pause-dialog" aria-labelledby="pause-title">
       <div class="dialog__inner dialog__inner--pause">
-        <button class="dialog__close" id="pause-close" type="button" aria-label="Close pause and settings">
+        <button class="dialog__close" id="pause-close" type="button" aria-label="Close pause">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg>
         </button>
-        <div class="pause-grid">
-          <section class="pause-breath" aria-label="A quiet pause">
-            <p class="eyebrow">A soft pause</p>
-            <h2 id="pause-title">Nothing is ticking.</h2>
-            <div class="breath" aria-hidden="true"><span class="breath__word">breathe</span></div>
-            <p class="dialog__copy">
-              Stay as long as you like. The shelf will wait exactly as you left it.
-            </p>
-            <button class="btn btn--primary pause-return" id="pause-return" type="button" autofocus>
-              Return to the shelf
-            </button>
-          </section>
-
-          <section class="settings" aria-labelledby="settings-title">
-            <h3 id="settings-title">Make yourself comfortable</h3>
-
-            <div class="setting">
-              <div class="setting__copy">
-                <span class="setting__title" id="setting-sound-label">Sound</span>
-                <small>The pour and the gentle settling sounds.</small>
-              </div>
-              <label class="switch">
-                <input id="setting-sound" type="checkbox" role="switch" aria-labelledby="setting-sound-label">
-                <span class="switch__track" aria-hidden="true"></span>
-              </label>
-            </div>
-
-            <div class="setting setting--select">
-              <div class="setting__copy">
-                <label class="setting__title" for="setting-break">Break reminder</label>
-                <small>A quiet nudge to stretch or look out a window. No countdown, no pressure.</small>
-              </div>
-              <select id="setting-break" class="select">
-                <option value="0">Off</option>
-                <option value="5">Every 5 minutes</option>
-                <option value="10">Every 10 minutes</option>
-                <option value="20">Every 20 minutes</option>
-              </select>
-            </div>
-
-            <div class="setting">
-              <div class="setting__copy">
-                <span class="setting__title" id="setting-unlock-label">Unlock all blends</span>
-                <small>Open every blend. Progress still saves only on this device.</small>
-              </div>
-              <label class="switch">
-                <input id="setting-unlock" type="checkbox" role="switch" aria-labelledby="setting-unlock-label">
-                <span class="switch__track" aria-hidden="true"></span>
-              </label>
-            </div>
-
-            <div class="setting-links">
-              <button class="link-btn" id="pause-options-btn" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-options"/></svg>
-                Options
-              </button>
-              <button class="link-btn" id="pause-help-btn" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-help"/></svg>
-                How to play
-              </button>
-              <button class="link-btn link-btn--quiet" id="clear-progress-btn" type="button">
-                Clear local progress
-              </button>
-            </div>
-          </section>
-        </div>
+        <section class="pause-breath" aria-label="A quiet pause">
+          <p class="eyebrow">A soft pause</p>
+          <h2 id="pause-title">Nothing is ticking.</h2>
+          <div class="breath" aria-hidden="true"><span class="breath__word">breathe</span></div>
+          <p class="dialog__copy">
+            Stay as long as you like. The shelf will wait exactly as you left it.
+          </p>
+          <button class="btn btn--primary pause-return" id="pause-return" type="button" autofocus>
+            Return to the shelf
+          </button>
+        </section>
       </div>
     </dialog>
 
     <dialog class="dialog dialog--options" id="options-dialog" aria-labelledby="options-title" aria-describedby="options-intro">
       <div class="dialog__inner dialog__inner--options">
-        <button class="dialog__close" id="options-close" type="button" aria-label="Close options">
+        <button class="dialog__close" id="options-close" type="button" aria-label="Close settings">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg>
         </button>
         <p class="eyebrow">Your way</p>
-        <h2 id="options-title">Options</h2>
-        <p class="dialog__copy" id="options-intro">Choose how much help the shelf gives you.</p>
+        <h2 id="options-title">Settings</h2>
+        <p class="dialog__copy" id="options-intro">Adjust the play and the room around it.</p>
 
         <div class="option-groups">
           <section class="option-group" aria-labelledby="undo-options-title">
@@ -410,6 +309,51 @@
             </div>
           </section>
         </div>
+
+        <section class="settings settings--dialog" aria-labelledby="comfort-title">
+          <h3 id="comfort-title">Sound &amp; comfort</h3>
+
+          <div class="setting">
+            <div class="setting__copy">
+              <span class="setting__title" id="setting-sound-label">Sound</span>
+              <small>The pour and the gentle settling sounds.</small>
+            </div>
+            <label class="switch">
+              <input id="setting-sound" type="checkbox" role="switch" aria-labelledby="setting-sound-label">
+              <span class="switch__track" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <div class="setting setting--select">
+            <div class="setting__copy">
+              <label class="setting__title" for="setting-break">Break reminder</label>
+              <small>A quiet nudge to stretch or look out a window. No countdown, no pressure.</small>
+            </div>
+            <select id="setting-break" class="select">
+              <option value="0">Off</option>
+              <option value="5">Every 5 minutes</option>
+              <option value="10">Every 10 minutes</option>
+              <option value="20">Every 20 minutes</option>
+            </select>
+          </div>
+
+          <div class="setting">
+            <div class="setting__copy">
+              <span class="setting__title" id="setting-unlock-label">Unlock all blends</span>
+              <small>Open every blend. Progress still saves only on this device.</small>
+            </div>
+            <label class="switch">
+              <input id="setting-unlock" type="checkbox" role="switch" aria-labelledby="setting-unlock-label">
+              <span class="switch__track" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <div class="setting-links">
+            <button class="link-btn link-btn--quiet" id="clear-progress-btn" type="button">
+              Clear local progress
+            </button>
+          </div>
+        </section>
 
         <div class="result-actions result-actions--single">
           <button class="btn btn--primary" id="options-done" type="button">Done</button>

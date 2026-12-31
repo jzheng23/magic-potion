@@ -762,29 +762,28 @@ try {
     false,
     'the main browser journey should exercise the full motion path',
   );
-  await desktop.waitFor('document.querySelector("#help-dialog").open', {
-    label: 'first-run tutorial',
-  });
-  assert.equal(await desktop.text('#help-title'), 'How to play');
-  assert.equal(await desktop.text('#help-primary'), 'Begin blending');
   assert.equal(
-    await desktop.evaluate('document.querySelectorAll(".help-rule").length'),
-    3,
-    'help should stay to three short steps',
-  );
-  assert.equal(
-    await desktop.evaluate('document.querySelectorAll(".shortcut-grid, [data-lesson-art]").length'),
+    await desktop.evaluate(
+      'document.querySelectorAll("#help-dialog, #help-btn, #footer-help-btn, #footer-options-btn, #pause-help-btn, #pause-options-btn").length',
+    ),
     0,
-    'help should not carry the old long tutorial',
+    'the Help feature and its old entry points should be gone',
   );
-  await desktop.screenshot('desktop-tutorial.png', 250);
-  await desktop.clickSelector('#help-primary');
-  await desktop.waitFor('!document.querySelector("#help-dialog").open', {
-    label: 'tutorial closed',
-  });
-  const firstSave = await readSave(desktop);
-  assert.equal(firstSave.tutorialSeen, true);
-  assert.equal(firstSave.lastLevelId, 1);
+  assert.equal(
+    await desktop.evaluate('document.querySelector("#settings-btn") !== null'),
+    true,
+    'a settings gear should sit in the header',
+  );
+  assert.equal(
+    await desktop.evaluate(
+      `document.querySelector('.intro').classList.contains('sr-only') &&
+        document.querySelector('.rule-line').classList.contains('sr-only') &&
+        document.querySelector('#shelf-message').classList.contains('sr-only') &&
+        document.querySelector('.quiet-note') === null`,
+    ),
+    true,
+    'play text should be removed from the visible screen',
+  );
 
   assert.equal(await desktop.text('#level-title'), 'First Bloom');
   assert.equal(
@@ -1271,37 +1270,12 @@ try {
     'a new blend should begin with every legend unlit again',
   );
 
-  // Reload: progress, tutorial-seen and last blend persist.
+  // Reload: progress and last blend persist.
   await desktop.navigate(staticServer.url);
   assert.equal(await desktop.text('#level-title'), 'Morning Dew');
-  assert.equal(await desktop.evaluate('document.querySelector("#help-dialog").open'), false);
   assert.deepEqual((await readSave(desktop)).completed, [1]);
   assert.equal((await readSave(desktop)).settings.sound, true);
   assert.equal(await desktop.evaluate('document.querySelectorAll("#virtue-legend .is-lit").length'), 0);
-
-  // The header Help button reopens the short rule card anytime, in place.
-  await desktop.clickSelector('#help-btn');
-  await desktop.waitFor('document.querySelector("#help-dialog").open', {
-    label: 'header Help opens the rules',
-  });
-  assert.equal(await desktop.text('#help-title'), 'How to play');
-  assert.equal(await desktop.text('#help-primary'), 'Close');
-  assert.equal(
-    await desktop.evaluate('document.querySelectorAll(".help-rule").length'),
-    3,
-    'the help page should stay brief',
-  );
-  await desktop.screenshot('desktop-help.png', 150);
-  await desktop.clickSelector('#help-primary');
-  await desktop.waitFor('!document.querySelector("#help-dialog").open', {
-    label: 'help closed from the header',
-  });
-  assert.equal(
-    await desktop.text('#level-title'),
-    'Morning Dew',
-    'opening help should not change the blend',
-  );
-  assert.equal(await desktop.text('#move-count'), '0');
 
   // Level picker: sequential unlocking and completion state.
   await desktop.clickSelector('#levels-btn');
@@ -1342,7 +1316,7 @@ try {
   assert.equal(picker.fits, true, 'desktop picker should fit inside the viewport');
   await desktop.screenshot('desktop-levels.png', 150);
 
-  // The picker itself can open all blends, and stays in sync with Pause.
+  // The picker itself can open all blends, and stays in sync with Settings.
   await desktop.clickSelector('#levels-unlock');
   await desktop.waitFor(
     `document.querySelector('#levels-unlock').checked &&
@@ -1378,23 +1352,12 @@ try {
     label: 'blend picker closed',
   });
 
-  // Pause and settings.
-  await desktop.clickSelector('#pause-btn');
-  await desktop.waitFor('document.querySelector("#pause-dialog").open', {
-    label: 'pause dialog open',
-  });
-  assert.equal(await desktop.text('#pause-title'), 'Nothing is ticking.');
-  assert.equal(await desktop.evaluate('document.querySelector("#setting-sound").checked'), true);
-  assert.equal(await desktop.evaluate('document.querySelector("#setting-break").value'), '10');
-  assert.equal(await desktop.evaluate('document.querySelector("#setting-unlock").checked'), false);
-  await desktop.screenshot('desktop-pause.png', 300);
-
-  // Options popup: defaults, live unlimited switches, and disabled refresh rows.
-  await desktop.clickSelector('#pause-options-btn');
+  // Settings gear: timers, sound, break reminder, and unlock-all in one popup.
+  await desktop.clickSelector('#settings-btn');
   await desktop.waitFor('document.querySelector("#options-dialog").open', {
-    label: 'options opened from pause',
+    label: 'settings opened from the header',
   });
-  const optionDefaults = await desktop.evaluate(`(() => ({
+  const settingsDefaults = await desktop.evaluate(`(() => ({
     title: document.querySelector('#options-title').textContent,
     unlimitedUndo: document.querySelector('#setting-unlimited-undo').checked,
     undoRefresh: document.querySelector('#setting-undo-refresh').value,
@@ -1402,15 +1365,21 @@ try {
     unlimitedNudge: document.querySelector('#setting-unlimited-nudge').checked,
     nudgeRefresh: document.querySelector('#setting-nudge-refresh').value,
     nudgeRefreshDisabled: document.querySelector('#setting-nudge-refresh').disabled,
+    sound: document.querySelector('#setting-sound').checked,
+    breakMinutes: document.querySelector('#setting-break').value,
+    unlockAll: document.querySelector('#setting-unlock').checked,
   }))()`);
-  assert.equal(optionDefaults.title, 'Options');
-  assert.equal(optionDefaults.unlimitedUndo, false, 'unlimited undo is off by default');
-  assert.equal(optionDefaults.unlimitedNudge, false, 'unlimited nudge is off by default');
-  assert.equal(optionDefaults.undoRefresh, '60', 'undo refresh defaults to 60 seconds');
-  assert.equal(optionDefaults.nudgeRefresh, '60', 'nudge refresh defaults to 60 seconds');
-  assert.equal(optionDefaults.undoRefreshDisabled, false);
-  assert.equal(optionDefaults.nudgeRefreshDisabled, false);
-  await desktop.screenshot('desktop-options.png', 250);
+  assert.equal(settingsDefaults.title, 'Settings');
+  assert.equal(settingsDefaults.unlimitedUndo, false, 'unlimited undo is off by default');
+  assert.equal(settingsDefaults.unlimitedNudge, false, 'unlimited nudge is off by default');
+  assert.equal(settingsDefaults.undoRefresh, '60', 'undo refresh defaults to 60 seconds');
+  assert.equal(settingsDefaults.nudgeRefresh, '60', 'nudge refresh defaults to 60 seconds');
+  assert.equal(settingsDefaults.undoRefreshDisabled, false);
+  assert.equal(settingsDefaults.nudgeRefreshDisabled, false);
+  assert.equal(settingsDefaults.sound, true);
+  assert.equal(settingsDefaults.breakMinutes, '10');
+  assert.equal(settingsDefaults.unlockAll, false);
+  await desktop.screenshot('desktop-settings.png', 250);
 
   await desktop.clickSelector('#setting-unlimited-undo');
   await desktop.waitFor(
@@ -1474,16 +1443,6 @@ try {
   );
   assert.equal((await readSave(desktop)).settings.nudgeRefreshSeconds, 10);
 
-  await desktop.clickSelector('#options-done');
-  await desktop.waitFor('!document.querySelector("#options-dialog").open', {
-    label: 'options closed back to pause',
-  });
-  assert.equal(
-    await desktop.evaluate('document.querySelector("#pause-dialog").open'),
-    true,
-    'closing options should return to the pause dialog',
-  );
-
   await desktop.clickSelector('#setting-sound');
   await desktop.waitFor(
     'document.querySelector("#setting-sound").checked === false && document.querySelector("#sound-btn").getAttribute("aria-pressed") === "false"',
@@ -1495,17 +1454,6 @@ try {
     'document.querySelector("#setting-sound").checked === true && document.querySelector("#sound-btn").getAttribute("aria-pressed") === "true"',
     { label: 'settings sound switch restores header button' },
   );
-
-  await desktop.clickSelector('#pause-help-btn');
-  await desktop.waitFor('document.querySelector("#help-dialog").open', {
-    label: 'help opened from pause',
-  });
-  assert.equal(await desktop.text('#help-primary'), 'Close');
-  await desktop.clickSelector('#help-primary');
-  await desktop.waitFor('!document.querySelector("#help-dialog").open', {
-    label: 'help closed back to pause',
-  });
-  assert.equal(await desktop.evaluate('document.querySelector("#pause-dialog").open'), true);
 
   await desktop.evaluate(`(() => {
     const select = document.querySelector('#setting-break');
@@ -1526,28 +1474,44 @@ try {
   assert.equal((await readSave(desktop)).settings.unlockAll, true);
   assert.match(await desktop.text('#live-status'), /All blends are unlocked/);
 
-  await desktop.clickSelector('#pause-return');
-  await desktop.waitFor('!document.querySelector("#pause-dialog").open', {
-    label: 'pause dialog closed',
+  await desktop.clickSelector('#options-close');
+  await desktop.waitFor('!document.querySelector("#options-dialog").open', {
+    label: 'settings closed with its close button',
   });
-
-  await desktop.clickSelector('#footer-options-btn');
+  await desktop.clickSelector('#settings-btn');
   await desktop.waitFor('document.querySelector("#options-dialog").open', {
-    label: 'options opened from the footer',
+    label: 'settings reopened from the header',
   });
   assert.equal(
     await desktop.evaluate('document.querySelector("#setting-undo-refresh").value'),
     '30',
-    'options should retain the chosen undo refresh',
+    'settings should retain the chosen undo refresh',
   );
   assert.equal(
     await desktop.evaluate('document.querySelector("#setting-nudge-refresh").value'),
     '10',
-    'options should retain the chosen nudge refresh',
+    'settings should retain the chosen nudge refresh',
   );
   await desktop.clickSelector('#options-close');
   await desktop.waitFor('!document.querySelector("#options-dialog").open', {
-    label: 'options closed from the footer',
+    label: 'settings closed again',
+  });
+
+  // Pause remains its own quiet screen without duplicating the settings.
+  await desktop.clickSelector('#pause-btn');
+  await desktop.waitFor('document.querySelector("#pause-dialog").open', {
+    label: 'pause dialog open',
+  });
+  assert.equal(await desktop.text('#pause-title'), 'Nothing is ticking.');
+  assert.equal(
+    await desktop.evaluate('document.querySelector("#pause-dialog #setting-sound") === null'),
+    true,
+    'settings controls should no longer live in the pause dialog',
+  );
+  await desktop.screenshot('desktop-pause.png', 300);
+  await desktop.clickSelector('#pause-return');
+  await desktop.waitFor('!document.querySelector("#pause-dialog").open', {
+    label: 'pause dialog closed',
   });
 
   // Unlock-all opens the full picker; choose the final eight-virtue blend.
@@ -1567,7 +1531,7 @@ try {
   assert.equal(
     await desktop.evaluate('document.querySelector("#levels-unlock").checked'),
     true,
-    'the picker switch should reflect unlock-all enabled in Pause',
+    'the picker switch should reflect unlock-all enabled in Settings',
   );
   await desktop.clickSelector('button[data-level-index="39"]');
   await desktop.waitFor(
@@ -1611,15 +1575,6 @@ try {
   await desktop.pressKey('Escape', 'Escape', 27);
   await desktop.waitFor('!document.querySelector("#pause-dialog").open', {
     label: 'Escape closes pause',
-  });
-
-  await desktop.pressKey('?', 'Slash', 191, { text: '?', modifiers: 8 });
-  await desktop.waitFor('document.querySelector("#help-dialog").open', {
-    label: '? opens help',
-  });
-  await desktop.pressKey('Escape', 'Escape', 27);
-  await desktop.waitFor('!document.querySelector("#help-dialog").open', {
-    label: 'Escape closes help',
   });
 
   await desktop.pressKey('m', 'KeyM', 77, { text: 'm' });
@@ -1668,10 +1623,10 @@ try {
     { label: 'restart clears the nudge highlights' },
   );
 
-  // Reset progress keeps settings and tutorial state.
-  await desktop.clickSelector('#pause-btn');
-  await desktop.waitFor('document.querySelector("#pause-dialog").open', {
-    label: 'pause open for reset',
+  // Reset progress keeps every setting.
+  await desktop.clickSelector('#settings-btn');
+  await desktop.waitFor('document.querySelector("#options-dialog").open', {
+    label: 'settings open for reset',
   });
   await desktop.clickSelector('#clear-progress-btn');
   await desktop.waitFor('document.querySelector("#reset-dialog").open', {
@@ -1681,7 +1636,7 @@ try {
   await desktop.waitFor('!document.querySelector("#reset-dialog").open', {
     label: 'reset cancelled',
   });
-  assert.equal(await desktop.evaluate('document.querySelector("#pause-dialog").open'), true);
+  assert.equal(await desktop.evaluate('document.querySelector("#options-dialog").open'), true);
   assert.deepEqual((await readSave(desktop)).completed, [1]);
 
   await desktop.clickSelector('#clear-progress-btn');
@@ -1690,13 +1645,15 @@ try {
   });
   await desktop.clickSelector('#reset-confirm');
   await desktop.waitFor(
-    'document.querySelector("#level-title").textContent === "First Bloom" && !document.querySelector("#pause-dialog").open && !document.querySelector("#reset-dialog").open',
+    `document.querySelector('#level-title').textContent === "First Bloom" &&
+      !document.querySelector('#pause-dialog').open &&
+      !document.querySelector('#options-dialog').open &&
+      !document.querySelector('#reset-dialog').open`,
     { label: 'progress reset returns to First Bloom' },
   );
   const resetSave = await readSave(desktop);
   assert.deepEqual(resetSave.completed, []);
   assert.equal(resetSave.lastLevelId, 1);
-  assert.equal(resetSave.tutorialSeen, true);
   assert.equal(resetSave.settings.unlockAll, true, 'reset should keep unlock-all');
   assert.equal(resetSave.settings.breakMinutes, 5, 'reset should keep the break setting');
   assert.equal(resetSave.settings.sound, true, 'reset should keep sound');
@@ -1713,7 +1670,7 @@ try {
   assert.deepEqual(desktop.pageErrors, [], 'desktop page has no console errors');
   await desktop.close();
   console.log(
-    '  ✓ desktop 1440×900 — tutorial, pour, sound toggle, unlock-all, picker, pause, final blend, keyboard, reset',
+    '  ✓ desktop 1440×900 — pour, settings, sound toggle, unlock-all, picker, pause, final blend, keyboard, reset',
   );
 
   // ============================================================
@@ -1728,13 +1685,6 @@ try {
     initScript: AUDIO_PROBE_SCRIPT,
   });
   await phone.navigate(staticServer.url);
-  await phone.waitFor('document.querySelector("#help-dialog").open', {
-    label: 'phone tutorial',
-  });
-  await phone.tapSelector('#help-primary');
-  await phone.waitFor('!document.querySelector("#help-dialog").open', {
-    label: 'phone tutorial dismissed',
-  });
   await phone.waitFor(
     'document.querySelector("#level-title").textContent === "First Bloom"',
     { label: 'phone level ready' },
@@ -1807,14 +1757,22 @@ try {
     label: 'phone pause open',
   });
   await phone.screenshot('phone-pause.png', 300);
+  await phone.tapSelector('#pause-close');
+  await phone.waitFor('!document.querySelector("#pause-dialog").open', {
+    label: 'phone pause closed',
+  });
+  await phone.tapSelector('#settings-btn');
+  await phone.waitFor('document.querySelector("#options-dialog").open', {
+    label: 'phone settings open',
+  });
   await phone.tapSelector('#setting-unlock');
   await phone.waitFor(
     'document.querySelector("#setting-unlock").checked === true',
     { label: 'phone unlock-all enabled' },
   );
-  await phone.tapSelector('#pause-close');
-  await phone.waitFor('!document.querySelector("#pause-dialog").open', {
-    label: 'phone pause closed',
+  await phone.tapSelector('#options-done');
+  await phone.waitFor('!document.querySelector("#options-dialog").open', {
+    label: 'phone settings closed',
   });
 
   await phone.tapSelector('#levels-btn');
@@ -1825,7 +1783,7 @@ try {
   assert.equal(
     await phone.evaluate('document.querySelector("#levels-unlock").checked'),
     true,
-    'the phone picker switch should mirror unlock-all set in Pause',
+    'the phone picker switch should mirror unlock-all set in Settings',
   );
   await phone.screenshot('phone-levels.png', 250);
   await phone.tapSelector('button[data-level-index="39"]');
@@ -1850,7 +1808,7 @@ try {
   assert.deepEqual(phone.pageErrors, [], 'phone page has no console errors');
   await phone.close();
   console.log(
-    '  ✓ phone 360×780 — touch tutorial, pour, next blend, unlock-all, picker, final blend',
+    '  ✓ phone 360×780 — touch pour, next blend, settings, unlock-all, picker, final blend',
   );
 
   // ============================================================
@@ -1864,41 +1822,6 @@ try {
     touch: true,
   });
   await narrow.navigate(staticServer.url);
-  await narrow.waitFor('document.querySelector("#help-dialog").open', {
-    label: '320 tutorial',
-  });
-  const narrowTutorialFits = await narrow.evaluate(`(() => {
-    const rect = document.querySelector('#help-dialog').getBoundingClientRect();
-    return rect.left >= 0 && rect.right <= window.innerWidth && rect.height <= window.innerHeight;
-  })()`);
-  assert.equal(narrowTutorialFits, true, '320px tutorial dialog should fit the viewport');
-  await narrow.tapSelector('#help-primary');
-  await narrow.waitFor('!document.querySelector("#help-dialog").open', {
-    label: '320 tutorial dismissed',
-  });
-  await narrow.tapSelector('#help-btn');
-  await narrow.waitFor('document.querySelector("#help-dialog").open', {
-    label: '320 header Help opens the rules',
-  });
-  const narrowHelp = await narrow.evaluate(`(() => {
-    const dialog = document.querySelector('#help-dialog');
-    const rect = dialog.getBoundingClientRect();
-    return {
-      title: document.querySelector('#help-title').textContent,
-      rules: dialog.querySelectorAll('.help-rule').length,
-      fits: rect.left >= 0 && rect.right <= window.innerWidth && rect.top >= 0 && rect.bottom <= window.innerHeight,
-      noHorizontalScroll: dialog.scrollWidth <= dialog.clientWidth,
-    };
-  })()`);
-  assert.equal(narrowHelp.title, 'How to play');
-  assert.equal(narrowHelp.rules, 3);
-  assert.equal(narrowHelp.fits, true, '320px help should fit the viewport');
-  assert.equal(narrowHelp.noHorizontalScroll, true, '320px help should not scroll sideways');
-  await narrow.screenshot('phone-320-help.png', 150);
-  await narrow.tapSelector('#help-primary');
-  await narrow.waitFor('!document.querySelector("#help-dialog").open', {
-    label: '320 header Help closed',
-  });
   assert.equal(await narrow.overflowsHorizontally(), false, '320px phone has no horizontal overflow');
   assert.equal(
     await narrow.evaluate(`new Set([...document.querySelectorAll('button[data-bottle]')].map((button) => button.getBoundingClientRect().top)).size`),
@@ -1964,12 +1887,16 @@ try {
   })()`);
   assert.equal(narrowPauseFits, true, '320px pause dialog should fit horizontally');
   await narrow.screenshot('phone-320-pause.png', 250);
-
-  await narrow.tapSelector('#pause-options-btn');
-  await narrow.waitFor('document.querySelector("#options-dialog").open', {
-    label: '320 options open',
+  await narrow.tapSelector('#pause-close');
+  await narrow.waitFor('!document.querySelector("#pause-dialog").open', {
+    label: '320 pause closed',
   });
-  const narrowOptions = await narrow.evaluate(`(() => {
+
+  await narrow.tapSelector('#settings-btn');
+  await narrow.waitFor('document.querySelector("#options-dialog").open', {
+    label: '320 settings open',
+  });
+  const narrowSettings = await narrow.evaluate(`(() => {
     const dialog = document.querySelector('#options-dialog');
     const rect = dialog.getBoundingClientRect();
     return {
@@ -1980,33 +1907,26 @@ try {
       columns: getComputedStyle(dialog.querySelector('.option-groups')).gridTemplateColumns.split(' ').length,
       undoRefresh: document.querySelector('#setting-undo-refresh').value,
       nudgeRefresh: document.querySelector('#setting-nudge-refresh').value,
+      sound: document.querySelector('#setting-sound') !== null,
     };
   })()`);
-  assert.equal(narrowOptions.title, 'Options');
-  assert.equal(narrowOptions.fits, true, '320px options should fit the viewport');
-  assert.equal(narrowOptions.noHorizontalScroll, true, '320px options should not scroll sideways');
-  assert.equal(narrowOptions.columns, 1, '320px options should use one readable column');
-  assert.equal(narrowOptions.undoRefresh, '60');
-  assert.equal(narrowOptions.nudgeRefresh, '60');
-  await narrow.screenshot('phone-320-options.png', 200);
-  await narrow.tapSelector('#options-done');
-  await narrow.waitFor('!document.querySelector("#options-dialog").open', {
-    label: '320 options closed',
-  });
-  assert.equal(
-    await narrow.evaluate('document.querySelector("#pause-dialog").open'),
-    true,
-    'closing 320 options should return to pause',
-  );
+  assert.equal(narrowSettings.title, 'Settings');
+  assert.equal(narrowSettings.fits, true, '320px settings should fit the viewport');
+  assert.equal(narrowSettings.noHorizontalScroll, true, '320px settings should not scroll sideways');
+  assert.equal(narrowSettings.columns, 1, '320px timer groups should use one readable column');
+  assert.equal(narrowSettings.undoRefresh, '60');
+  assert.equal(narrowSettings.nudgeRefresh, '60');
+  assert.equal(narrowSettings.sound, true, 'sound controls should live in settings');
+  await narrow.screenshot('phone-320-settings.png', 200);
 
   await narrow.tapSelector('#setting-unlock');
   await narrow.waitFor(
     'document.querySelector("#setting-unlock").checked === true',
     { label: '320 unlock-all enabled' },
   );
-  await narrow.tapSelector('#pause-close');
-  await narrow.waitFor('!document.querySelector("#pause-dialog").open', {
-    label: '320 pause closed',
+  await narrow.tapSelector('#options-done');
+  await narrow.waitFor('!document.querySelector("#options-dialog").open', {
+    label: '320 settings closed',
   });
 
   await narrow.tapSelector('#levels-btn');
@@ -2076,11 +1996,11 @@ try {
   assert.deepEqual(narrow.pageErrors, [], '320px page has no console errors');
   await narrow.close();
   console.log(
-    '  ✓ phone 320×640 — tutorial, picker, pause, unlock-all, final two-row shelf, no overflow',
+    '  ✓ phone 320×640 — picker, pause, settings, unlock-all, final two-row shelf, no overflow',
   );
 
   // ============================================================
-  // Help budgets on a harder blend
+  // Helper budgets on a harder blend
   // ============================================================
   const helperPage = await openPage(client, {
     width: 1200,
@@ -2088,13 +2008,6 @@ try {
     initScript: `${AUDIO_PROBE_SCRIPT}\n${CONTROLLED_HELPER_CLOCK_SCRIPT}`,
   });
   await helperPage.navigate(staticServer.url);
-  await helperPage.waitFor('document.querySelector("#help-dialog").open', {
-    label: 'helper-page tutorial',
-  });
-  await helperPage.clickSelector('#help-primary');
-  await helperPage.waitFor('!document.querySelector("#help-dialog").open', {
-    label: 'helper-page tutorial dismissed',
-  });
   await helperPage.clickSelector('#levels-btn');
   await helperPage.waitFor('document.querySelector("#levels-dialog").open', {
     label: 'helper picker open',
@@ -2400,14 +2313,10 @@ try {
     'A fresh start. The bottles are just as they began. You have 2 undos and 1 nudge for this blend.',
   );
 
-  // Options apply live to the shelf and keep their choices.
-  await helperPage.clickSelector('#pause-btn');
-  await helperPage.waitFor('document.querySelector("#pause-dialog").open', {
-    label: 'helper pause for options',
-  });
-  await helperPage.clickSelector('#pause-options-btn');
+  // Settings apply live to the shelf and keep their choices.
+  await helperPage.clickSelector('#settings-btn');
   await helperPage.waitFor('document.querySelector("#options-dialog").open', {
-    label: 'helper options open',
+    label: 'helper settings open',
   });
   const helperOptionDefaults = await helperPage.evaluate(`(() => ({
     unlimitedUndo: document.querySelector('#setting-unlimited-undo').checked,
@@ -2447,11 +2356,7 @@ try {
   assert.equal(helperOptionSave.settings.nudgeRefreshSeconds, 10);
   await helperPage.clickSelector('#options-done');
   await helperPage.waitFor('!document.querySelector("#options-dialog").open', {
-    label: 'helper options closed',
-  });
-  await helperPage.clickSelector('#pause-return');
-  await helperPage.waitFor('!document.querySelector("#pause-dialog").open', {
-    label: 'helper pause closed',
+    label: 'helper settings closed',
   });
 
   // Unlimited undo does not consume a use or show a ring.
@@ -2469,13 +2374,9 @@ try {
 
   // Turning unlimited undo off restores the saved count, then the 10-second
   // refresh takes over when the last use is spent.
-  await helperPage.clickSelector('#pause-btn');
-  await helperPage.waitFor('document.querySelector("#pause-dialog").open', {
-    label: 'helper pause for unlimited undo off',
-  });
-  await helperPage.clickSelector('#pause-options-btn');
+  await helperPage.clickSelector('#settings-btn');
   await helperPage.waitFor('document.querySelector("#options-dialog").open', {
-    label: 'helper options for unlimited undo off',
+    label: 'helper settings for unlimited undo off',
   });
   await helperPage.clickSelector('#setting-unlimited-undo');
   await helperPage.waitFor(
@@ -2487,11 +2388,7 @@ try {
   );
   await helperPage.clickSelector('#options-done');
   await helperPage.waitFor('!document.querySelector("#options-dialog").open', {
-    label: 'helper options for unlimited undo closed',
-  });
-  await helperPage.clickSelector('#pause-return');
-  await helperPage.waitFor('!document.querySelector("#pause-dialog").open', {
-    label: 'helper pause for unlimited undo closed',
+    label: 'helper settings for unlimited undo closed',
   });
 
   await playSolutionMove(helperPage, HELPER_SOLUTION[0], 1, 'click');
@@ -2539,13 +2436,9 @@ try {
     { label: 'nudge returns after ten seconds' },
   );
 
-  await helperPage.clickSelector('#pause-btn');
-  await helperPage.waitFor('document.querySelector("#pause-dialog").open', {
-    label: 'helper pause for unlimited nudge',
-  });
-  await helperPage.clickSelector('#pause-options-btn');
+  await helperPage.clickSelector('#settings-btn');
   await helperPage.waitFor('document.querySelector("#options-dialog").open', {
-    label: 'helper options for unlimited nudge',
+    label: 'helper settings for unlimited nudge',
   });
   await helperPage.clickSelector('#setting-unlimited-nudge');
   await helperPage.waitFor(
@@ -2557,11 +2450,7 @@ try {
   );
   await helperPage.clickSelector('#options-done');
   await helperPage.waitFor('!document.querySelector("#options-dialog").open', {
-    label: 'helper options for unlimited nudge closed',
-  });
-  await helperPage.clickSelector('#pause-return');
-  await helperPage.waitFor('!document.querySelector("#pause-dialog").open', {
-    label: 'helper pause for unlimited nudge closed',
+    label: 'helper settings for unlimited nudge closed',
   });
   await helperPage.clickSelector('#hint-btn');
   await helperPage.waitFor(
@@ -2591,13 +2480,6 @@ try {
     reducedMotion: 'reduce',
   });
   await calm.navigate(staticServer.url);
-  await calm.waitFor('document.querySelector("#help-dialog").open', {
-    label: 'reduced-motion tutorial',
-  });
-  await calm.clickSelector('#help-primary');
-  await calm.waitFor('!document.querySelector("#help-dialog").open', {
-    label: 'reduced-motion tutorial dismissed',
-  });
   assert.equal(
     await calm.evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches'),
     true,
@@ -2724,13 +2606,6 @@ try {
     initScript: FAST_REMINDER_SCRIPT,
   });
   await reminderPage.navigate(staticServer.url);
-  await reminderPage.waitFor('document.querySelector("#help-dialog").open', {
-    label: 'reminder-page tutorial',
-  });
-  await reminderPage.clickSelector('#help-primary');
-  await reminderPage.waitFor('!document.querySelector("#help-dialog").open', {
-    label: 'reminder-page tutorial dismissed',
-  });
   await reminderPage.waitFor('!document.querySelector("#break-note").hidden', {
     timeout: 3500,
     label: 'gentle break reminder',

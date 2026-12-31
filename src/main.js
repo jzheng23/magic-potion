@@ -27,7 +27,6 @@ import {
   isLevelAvailable,
   loadSave,
   markLevelComplete,
-  markTutorialSeen,
   persistSave,
   resetProgress,
   setLastLevel,
@@ -79,13 +78,8 @@ const elements = {
   restartBtn: document.querySelector('#restart-btn'),
   levelsBtn: document.querySelector('#levels-btn'),
   soundBtn: document.querySelector('#sound-btn'),
-  helpBtn: document.querySelector('#help-btn'),
   pauseBtn: document.querySelector('#pause-btn'),
-  footerHelpBtn: document.querySelector('#footer-help-btn'),
-  footerOptionsBtn: document.querySelector('#footer-options-btn'),
-  helpDialog: document.querySelector('#help-dialog'),
-  helpClose: document.querySelector('#help-close'),
-  helpPrimary: document.querySelector('#help-primary'),
+  settingsBtn: document.querySelector('#settings-btn'),
   levelsDialog: document.querySelector('#levels-dialog'),
   levelsClose: document.querySelector('#levels-close'),
   levelsGrid: document.querySelector('#levels-grid'),
@@ -96,8 +90,6 @@ const elements = {
   pauseDialog: document.querySelector('#pause-dialog'),
   pauseClose: document.querySelector('#pause-close'),
   pauseReturn: document.querySelector('#pause-return'),
-  pauseOptionsBtn: document.querySelector('#pause-options-btn'),
-  pauseHelpBtn: document.querySelector('#pause-help-btn'),
   clearProgressBtn: document.querySelector('#clear-progress-btn'),
   settingSound: document.querySelector('#setting-sound'),
   settingBreak: document.querySelector('#setting-break'),
@@ -144,7 +136,6 @@ const app = {
   helperTicker: null,
   settled: new Set(),
   newlyLit: null,
-  helpWasFirstRun: false,
   toastTimer: null,
 };
 
@@ -600,15 +591,6 @@ function dismissBreakNote(message) {
   refreshReminder();
 }
 
-function openHelp({ firstRun = false } = {}) {
-  app.helpWasFirstRun = firstRun;
-  elements.helpPrimary.textContent = firstRun ? 'Begin blending' : 'Close';
-  showDialog(elements.helpDialog);
-  window.requestAnimationFrame(() => {
-    elements.helpPrimary.focus({ preventScroll: true });
-  });
-}
-
 function renderLevelsDialog() {
   const completedCount = LEVELS.filter((level) =>
     app.save.completed.includes(level.id),
@@ -715,8 +697,8 @@ function updateHelperSettings(patch) {
   syncOptionsUi();
 }
 
-function openOptions() {
-  syncOptionsUi();
+function openSettings() {
+  syncSettingsUi();
   showDialog(elements.optionsDialog);
   window.requestAnimationFrame(() => {
     elements.optionsDone.focus({ preventScroll: true });
@@ -1529,9 +1511,6 @@ function handleKeyboardShortcut(event) {
     case 'p':
       openPause();
       break;
-    case '?':
-      openHelp();
-      break;
     default:
       return;
   }
@@ -1574,29 +1553,7 @@ elements.restartBtn.addEventListener('click', () => restartGame());
 elements.levelsBtn.addEventListener('click', openLevels);
 elements.pauseBtn.addEventListener('click', openPause);
 elements.soundBtn.addEventListener('click', toggleSound);
-elements.helpBtn.addEventListener('click', () => openHelp());
-elements.footerHelpBtn.addEventListener('click', () => openHelp());
-elements.footerOptionsBtn.addEventListener('click', openOptions);
-
-elements.helpClose.addEventListener('click', () => elements.helpDialog.close());
-elements.helpPrimary.addEventListener('click', () => elements.helpDialog.close());
-elements.helpDialog.addEventListener('click', (event) => {
-  if (event.target === elements.helpDialog) elements.helpDialog.close();
-});
-elements.helpDialog.addEventListener('close', () => {
-  if (app.helpWasFirstRun) {
-    app.helpWasFirstRun = false;
-    if (!app.save.tutorialSeen) {
-      app.save = markTutorialSeen(app.save);
-      persistSave(app.save);
-    }
-    if (!document.querySelector('dialog[open]')) {
-      window.requestAnimationFrame(() => {
-        elements.title.focus({ preventScroll: true });
-      });
-    }
-  }
-});
+elements.settingsBtn.addEventListener('click', openSettings);
 
 elements.levelsClose.addEventListener('click', () => elements.levelsDialog.close());
 elements.levelsDialog.addEventListener('click', (event) => {
@@ -1615,8 +1572,6 @@ elements.pauseReturn.addEventListener('click', () => elements.pauseDialog.close(
 elements.pauseDialog.addEventListener('click', (event) => {
   if (event.target === elements.pauseDialog) elements.pauseDialog.close();
 });
-elements.pauseOptionsBtn.addEventListener('click', openOptions);
-elements.pauseHelpBtn.addEventListener('click', () => openHelp());
 elements.clearProgressBtn.addEventListener('click', () => {
   showDialog(elements.resetDialog);
   window.requestAnimationFrame(() => {
@@ -1631,6 +1586,7 @@ elements.resetConfirm.addEventListener('click', () => {
   syncSettingsUi();
   elements.resetDialog.close();
   if (elements.pauseDialog.open) elements.pauseDialog.close();
+  if (elements.optionsDialog.open) elements.optionsDialog.close();
   startLevel(0, { focus: 'title' });
   showToast('Progress cleared. First Bloom is waiting.');
 });
@@ -1729,7 +1685,6 @@ elements.breakLater.addEventListener('click', () => {
 });
 
 for (const dialog of [
-  elements.helpDialog,
   elements.levelsDialog,
   elements.pauseDialog,
   elements.optionsDialog,
@@ -1750,9 +1705,4 @@ document.addEventListener('visibilitychange', refreshReminder);
 renderShell();
 const initialIndex = resolveInitialLevelIndex();
 startLevel(initialIndex, { focus: 'none' });
-
-if (!app.save.tutorialSeen) {
-  openHelp({ firstRun: true });
-} else {
-  refreshReminder();
-}
+refreshReminder();
