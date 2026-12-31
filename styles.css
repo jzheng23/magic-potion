@@ -316,7 +316,7 @@ main:focus {
 }
 
 .intro .eyebrow {
-  font-size: clamp(13px, 1.2vw, 15px);
+  font-size: clamp(14px, 1.5vw, 18px);
   letter-spacing: 0.14em;
   line-height: 1.35;
 }
